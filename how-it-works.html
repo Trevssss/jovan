@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn how customers and independent vendors use JOVAN.">
+  <title>How JOVAN Works</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body class="how-page">
+  <header class="site-header">
+    <a class="brand" href="index.html">JOVAN</a>
+    <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <nav class="main-nav">
+      <a href="index.html">Home</a><a class="active" href="how-it-works.html">How It Works</a><a href="marketplace.html">Marketplace</a><a href="ai-studio.html">AI Studio</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button notification-trigger" aria-label="Notifications">&#128276;<span class="notification-count"></span></button>
+      <a class="nav-account" href="auth.html">Create account</a>
+    </div>
+  </header>
+  <main>
+    <section class="how-hero">
+      <span class="eyebrow">YOUR JOVAN FIELD GUIDE</span>
+      <h1>One place to make<br><em>your next move.</em></h1>
+      <p>Join as a customer to find and shop independent stores, or create a vendor account to bring your own business to JOVAN.</p>
+      <div class="how-hero-actions"><a class="button button-primary" href="auth.html?role=customer">Join as a Customer <span>↗</span></a><a class="button button-light" href="auth.html?role=vendor">Create a Vendor account <span>↗</span></a></div>
+    </section>
+    <section class="how-intro section-wrap">
+      <span class="eyebrow">START WITH AN ACCOUNT</span>
+      <h2>Choose your side.<br><em>Find your people.</em></h2>
+      <p>JOVAN brings independent sellers and curious customers into one connected marketplace. Create an account first, then your personal homepage gives you the right links, updates, and next steps for your role.</p>
+    </section>
+    <section class="how-section" id="vendor-guide">
+      <div class="section-wrap">
+        <div class="tracks">
+          <article class="track-card vendor-track">
+            <div class="track-top"><span class="track-icon">✳</span><span class="eyebrow">FOR ONLINE VENDORS</span></div>
+            <h3>From first idea<br>to open storefront.</h3>
+            <ol class="step-list">
+              <li><b>01</b><span><strong>Create your account</strong><small>Choose Online Vendor and add your personal and business details.</small></span></li>
+              <li><b>02</b><span><strong>Set up your store</strong><small>Choose JOVAN's default artwork or upload your own store cover and logo, then add your story, contact link, and policies.</small></span></li>
+              <li><b>03</b><span><strong>Add what you offer</strong><small>Publish products, prices, stock, bespoke services, and portfolio projects with their own images.</small></span></li>
+              <li><b>04</b><span><strong>Open your doors</strong><small>Your store appears in Marketplace as soon as it’s saved. Share broadcasts and manage orders privately from your dashboard.</small></span></li>
+            </ol>
+            <a class="button button-light" href="auth.html?role=vendor">Create a Vendor account <span>↗</span></a>
+          </article>
+          <article class="track-card customer-track">
+            <div class="track-top"><span class="track-icon">⌕</span><span class="eyebrow">FOR CUSTOMERS</span></div>
+            <h3>Find good things<br>from good people.</h3>
+            <ol class="step-list">
+              <li><b>01</b><span><strong>Create your account</strong><small>Choose Customer, add your details, and save your delivery preferences.</small></span></li>
+              <li><b>02</b><span><strong>Preview, then step inside</strong><small>Browse store previews in the marketplace, then choose Step inside to explore a vendor's full storefront.</small></span></li>
+              <li><b>03</b><span><strong>Log in to order</strong><small>Sign in or create a customer account before placing an order or requesting bespoke work; save favorites to your wishlist.</small></span></li>
+              <li><b>04</b><span><strong>Stay up to date</strong><small>Track your purchases, follow stores, and receive order and broadcast notifications.</small></span></li>
+            </ol>
+            <a class="button button-dark" href="auth.html?role=customer">Create a Customer account <span>↗</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="how-finish section-wrap">
+      <span class="eyebrow">READY WHEN YOU ARE</span>
+      <h2>Your homepage is waiting<br><em>on the other side.</em></h2>
+      <p>Create an account to enter JOVAN. You can choose customer shopping or open a vendor store whenever you’re ready.</p>
+      <a class="button button-primary" href="auth.html">Create your JOVAN account <span>↗</span></a>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="index.html">JOVAN</a><span>Made for the makers, the finders, and everything in between.</span><span class="designer-credit">Made by TREVS DESIGN <a class="button button-outline" href="https://trevsdesign.vercel.app" target="_blank" rel="noopener noreferrer">Visit TREVS DESIGN ↗</a></span><span>© 2026 JOVAN</span></footer>
+  <div id="notification-root"></div><div id="toast-root" class="toast-root"></div>
+  <button class="ai-fab" type="button" aria-label="Open JOVAN assistant">✳<span>Ask JOVAN</span></button><div id="ai-widget-root"></div>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="js/supabase-config.js"></script><script defer src="js/app.js"></script><script defer src="js/notifications.js"></script><script defer src="js/ai.js"></script>
+</body>
+</html>
