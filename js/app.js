@@ -1,0 +1,236 @@
+(function () {
+  "use strict";
+  const KEYS = { users: "jovan.users", session: "jovan.session", stores: "jovan.stores", orders: "jovan.orders", inquiries: "jovan.inquiries", notifications: "jovan.notifications", broadcasts: "jovan.broadcasts", follows: "jovan.follows", wishlist: "jovan.wishlist" };
+  const DATABASE_NAME = "jovan-browser-database";
+  const DATABASE_KEYS = [KEYS.users, KEYS.stores, KEYS.orders, KEYS.inquiries, KEYS.notifications, KEYS.broadcasts, KEYS.follows, KEYS.wishlist];
+  let writeQueue = Promise.resolve();
+  let databaseReady = Promise.resolve(null);
+  let supabaseClientPromise = null;
+  function read(key, fallback) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (error) { console.error("Could not read JOVAN local data", error); return fallback; } }
+  function persistRecord(database, key, value) {
+    return new Promise(function (resolve, reject) {
+      const transaction = database.transaction("records", "readwrite");
+      transaction.objectStore("records").put({ key: key, value: value });
+      transaction.oncomplete = function () { resolve(); };
+      transaction.onerror = function () { reject(transaction.error || new Error("The browser database write failed.")); };
+      transaction.onabort = function () { reject(transaction.error || new Error("The browser database write was cancelled.")); };
+    });
+  }
+  function hydrateDatabase(database) {
+    return new Promise(function (resolve, reject) {
+      const transaction = database.transaction("records", "readwrite");
+      const records = transaction.objectStore("records");
+      const request = records.getAll();
+      request.onsuccess = function () {
+        const saved = {};
+        request.result.forEach(function (record) { saved[record.key] = record.value; });
+        DATABASE_KEYS.forEach(function (key) {
+          const raw = localStorage.getItem(key);
+          if (raw === null && Object.prototype.hasOwnProperty.call(saved, key)) {
+            localStorage.setItem(key, JSON.stringify(saved[key]));
+          } else if (raw !== null) {
+            try { records.put({ key: key, value: JSON.parse(raw) }); }
+            catch (error) { console.error("Could not mirror JOVAN data into the browser database", error); }
+          }
+        });
+      };
+      request.onerror = function () { reject(request.error || new Error("Could not read the JOVAN browser database.")); };
+      transaction.oncomplete = function () { resolve(database); };
+      transaction.onerror = function () { reject(transaction.error || new Error("Could not hydrate JOVAN data.")); };
+      transaction.onabort = function () { reject(transaction.error || new Error("JOVAN database hydration was cancelled.")); };
+    });
+  }
+  function openDatabase() {
+    if (!window.indexedDB) return Promise.resolve(null);
+    return new Promise(function (resolve, reject) {
+      const request = window.indexedDB.open(DATABASE_NAME, 1);
+      request.onupgradeneeded = function () {
+        if (!request.result.objectStoreNames.contains("records")) request.result.createObjectStore("records", { keyPath: "key" });
+      };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error || new Error("Could not open the JOVAN browser database.")); };
+      request.onblocked = function () { reject(new Error("The JOVAN browser database is blocked by another tab.")); };
+    }).then(hydrateDatabase).catch(function (error) {
+      console.error("Could not initialize the JOVAN browser database; localStorage remains available.", error);
+      window.setTimeout(function () { toast("Browser database unavailable; changes are saved in local browser storage only.", true); }, 0);
+      return null;
+    });
+  }
+  function persistWrite(key, value) {
+    if (DATABASE_KEYS.indexOf(key) < 0) return;
+    writeQueue = writeQueue.then(function () { return databaseReady; }).then(function (database) {
+      return database ? persistRecord(database, key, value) : undefined;
+    }).catch(function (error) {
+      console.error("Could not persist JOVAN data in the browser database", error);
+      toast("The browser database could not save this update.", true);
+    });
+  }
+  function write(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      if (key === KEYS.stores) document.dispatchEvent(new CustomEvent("jovan:stores"));
+      if (key === KEYS.wishlist) document.dispatchEvent(new CustomEvent("jovan:wishlist"));
+      persistWrite(key, value);
+      return true;
+    } catch (error) {
+      console.error("Could not save JOVAN local data", error);
+      toast("Could not save changes in this browser.", true);
+      return false;
+    }
+  }
+  function whenReady() { return databaseReady; }
+  function flush() { return writeQueue; }
+  function getSupabaseClient() {
+    const url = window.JOVAN_SUPABASE_URL;
+    const anonKey = window.JOVAN_SUPABASE_ANON_KEY;
+    if (!url || !anonKey) return Promise.resolve(null);
+    if (!supabaseClientPromise) {
+      if (window.supabase && typeof window.supabase.createClient === "function") {
+        supabaseClientPromise = Promise.resolve(window.supabase.createClient(url, anonKey));
+      } else {
+        supabaseClientPromise = import("https://esm.sh/@supabase/supabase-js@2").then(function (module) {
+          return module.createClient(url, anonKey);
+        });
+      }
+    }
+    return supabaseClientPromise;
+  }
+  databaseReady = openDatabase();
+  function currentUser() { const user = read(KEYS.session, null); return user && user.id ? user : null; }
+  function getStores() { const stores = read(KEYS.stores, []); return Array.isArray(stores) ? stores.filter(function (store) { return store && store.ownerId && String(store.ownerId).indexOf("seed-owner-") !== 0; }) : []; }
+  function getOrders() { return read(KEYS.orders, []); }
+  function escapeHtml(value) { return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]; }); }
+  function toast(message, error) { const root = document.getElementById("toast-root"); if (!root) return; const item = document.createElement("div"); item.className = "toast" + (error ? " error" : ""); item.textContent = message; root.appendChild(item); window.setTimeout(function () { item.remove(); }, 3600); }
+  function formatMoney(amount, currency) { const unit = currency || "NGN"; try { return new Intl.NumberFormat("en-NG", { style: "currency", currency: unit, maximumFractionDigits: 0 }).format(Number(amount) || 0); } catch (_) { return (unit === "USD" ? "$" : "₦") + (Number(amount) || 0).toLocaleString(); } }
+  function addNotification(userId, title, body, type, related) {
+    const all = read(KEYS.notifications, []);
+    const current = currentUser();
+    const notice = { id: "n-" + Date.now() + Math.random().toString(16).slice(2), userId: userId, title: title, body: body, type: type || "update", at: new Date().toISOString(), read: false, actorId: current ? current.id : "" };
+    if (related && related.id) notice.relatedId = related.id;
+    if (related && related.storeId) notice.relatedStoreId = related.storeId;
+    all.unshift(notice);
+    write(KEYS.notifications, all);
+    document.dispatchEvent(new CustomEvent("jovan:notifications"));
+  }
+  function requireUser() { const user = currentUser(); if (!user) { location.href = "auth.html?mode=login"; return null; } return user; }
+  function updateWishlistCount(user) {
+    const all = user ? read(KEYS.wishlist, {}) : {};
+    const saved = user && all && Array.isArray(all[user.id]) ? all[user.id] : [];
+    document.querySelectorAll(".wishlist-count").forEach(function (count) { count.textContent = saved.length ? String(saved.length) : ""; count.classList.toggle("has-items", saved.length > 0); });
+  }
+  function ensureMemberActions(user) {
+    const actions = document.querySelector(".header-actions");
+    if (!actions) return;
+    let wishlist = actions.querySelector(".wishlist-link");
+    if (!wishlist) {
+      wishlist = document.createElement("a");
+      wishlist.className = "icon-button wishlist-link";
+      wishlist.setAttribute("aria-label", "Open wishlist");
+      wishlist.innerHTML = "♡<span class=\"wishlist-count\"></span>";
+      const notification = actions.querySelector(".notification-trigger");
+      actions.insertBefore(wishlist, notification || actions.firstChild);
+    }
+    wishlist.href = user ? "dashboard.html?tab=wishlist" : "auth.html?mode=login";
+    let vendorEntry = actions.querySelector(".vendor-entry");
+    if (!vendorEntry) {
+      vendorEntry = document.createElement("a");
+      vendorEntry.className = "vendor-entry button button-outline";
+      vendorEntry.href = "dashboard.html?mode=vendor-setup";
+      vendorEntry.textContent = "Become a Vendor";
+      actions.appendChild(vendorEntry);
+    }
+    const settingUpVendor = new URLSearchParams(location.search).get("mode") === "vendor-setup";
+    vendorEntry.classList.toggle("hidden", !user || user.role !== "customer" || settingUpVendor);
+    updateWishlistCount(user);
+  }
+  function updateHomeActions(user) {
+    const join = document.getElementById("join-vendor-cta");
+    const shop = document.getElementById("shop-customer-cta");
+    const dashboard = document.getElementById("dashboard-home-cta");
+    if (!user) return;
+    if (join) join.classList.add("hidden");
+    document.querySelectorAll(".vendor-signup-cta").forEach(function (link) { link.classList.add("hidden"); });
+    if (shop) {
+      shop.href = "marketplace.html";
+      shop.innerHTML = "Explore the Marketplace <span>→</span>";
+    }
+    if (dashboard) {
+      dashboard.href = "dashboard.html";
+      dashboard.innerHTML = (user.role === "vendor" ? "Open your Dashboard" : "My JOVAN Dashboard") + " <span>↗</span>";
+      dashboard.classList.remove("hidden");
+    }
+  }
+  function navigateAccount() {
+    const user = currentUser();
+    document.querySelectorAll(".nav-account").forEach(function (link) {
+      if (link.id === "logout-button") return;
+      link.textContent = user ? "Dashboard" : "Login / Dashboard";
+      link.href = user ? "dashboard.html" : "auth.html";
+    });
+    ensureMemberActions(user);
+    updateHomeActions(user);
+  }
+  function guardHomepage() {
+    if (location.pathname !== "/" && !/(?:^|\/)index\.html$/i.test(location.pathname)) return;
+    whenReady().then(function () {
+      const user = currentUser();
+      if (!user || !user.id) location.replace("how-it-works.html");
+    });
+  }
+  function initMobileNav() { document.querySelectorAll(".menu-toggle").forEach(function (button) { button.addEventListener("click", function () { const nav = document.querySelector(".main-nav"); if (!nav) return; const open = nav.classList.toggle("open"); button.setAttribute("aria-expanded", String(open)); }); }); }
+  function initPointerEffects() {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const glow = document.createElement("div");
+    glow.className = "cursor-glow";
+    glow.setAttribute("aria-hidden", "true");
+    document.body.appendChild(glow);
+    document.addEventListener("pointermove", function (event) {
+      glow.style.transform = "translate3d(" + (event.clientX - 95) + "px," + (event.clientY - 95) + "px,0)";
+      glow.classList.add("is-visible");
+      const target = event.target instanceof Element ? event.target.closest(".button") : null;
+      if (target) {
+        const bounds = target.getBoundingClientRect();
+        target.style.setProperty("--cursor-x", ((event.clientX - bounds.left) / bounds.width * 100) + "%");
+        target.style.setProperty("--cursor-y", ((event.clientY - bounds.top) / bounds.height * 100) + "%");
+      }
+    }, { passive: true });
+    document.addEventListener("pointerdown", function () { glow.classList.add("is-pressed"); });
+    document.addEventListener("pointerup", function () { glow.classList.remove("is-pressed"); });
+    document.addEventListener("pointerleave", function () { glow.classList.remove("is-visible"); });
+  }
+  // Add Paystack's inline SDK and set this public key at deployment; transaction verification belongs on a trusted server.
+  function paystackCheckout(options) {
+    const key = window.JOVAN_PAYSTACK_PUBLIC_KEY;
+    if (!key || !window.PaystackPop) { toast("Paystack checkout is not configured. This demo does not collect payments.", true); return false; }
+    if (!options || !options.email || !Number.isFinite(Number(options.amount)) || Number(options.amount) <= 0) { toast("A valid customer email and payment amount are required.", true); return false; }
+    const handler = window.PaystackPop.setup({
+      key: key,
+      email: options.email,
+      amount: Math.round(Number(options.amount) * 100),
+      currency: options.currency === "USD" ? "USD" : "NGN",
+      ref: options.reference || ("jovan-" + Date.now().toString(36)),
+      callback: function (response) {
+        toast("Payment submitted. Verify the reference on your server before marking the order paid.");
+        if (typeof options.onReference === "function") options.onReference(response.reference);
+      },
+      onClose: function () { toast("Checkout closed. No payment confirmation was received."); }
+    });
+    handler.openIframe();
+    return true;
+  }
+  // Paystack integration point: initialize the inline checkout from a trusted backend; never expose secret keys in browser code.
+  window.Jovan = {
+    KEYS: KEYS, read: read, write: write, currentUser: currentUser, getStores: getStores, getOrders: getOrders,
+    escapeHtml: escapeHtml, toast: toast, formatMoney: formatMoney, addNotification: addNotification,
+    requireUser: requireUser,     navigateAccount: navigateAccount, paystackCheckout: paystackCheckout,
+    whenReady: whenReady, flush: flush, getSupabaseClient: getSupabaseClient
+  };
+  guardHomepage();
+  document.addEventListener("DOMContentLoaded", function () {
+    initMobileNav();
+    initPointerEffects();
+    whenReady().then(navigateAccount);
+    document.addEventListener("jovan:wishlist", function () { updateWishlistCount(currentUser()); });
+    window.addEventListener("storage", function (event) { if (event.key === KEYS.wishlist || event.key === KEYS.session) navigateAccount(); });
+  });
+}());
