@@ -11,66 +11,23 @@
     const passwordInput = document.getElementById("password");
     const loginEmailInput = document.getElementById("login-email");
     const loginPasswordInput = document.getElementById("login-password");
-    const loginVerificationFields = document.getElementById("login-verification-fields");
-    const loginCodeInput = document.getElementById("login-code");
     const signupButton = document.getElementById("signup-button");
     const loginButton = document.getElementById("login-button");
-    const verifyLoginButton = document.getElementById("verify-login-button");
-    const resendLoginCodeButton = document.getElementById("resend-login-code");
     const migrateLocalAccountButton = document.getElementById("migrate-local-account");
     const message = document.getElementById("auth-message");
     const params = new URLSearchParams(location.search);
     let mode = "signup";
-    let verificationPending = false;
     let localAccountToMigrate = null;
     function getSupabaseClient() {
       return J.getSupabaseClient();
-    }
-    async function requestLoginVerification(supabase, action, code) {
-      const sessionResult = await supabase.auth.getSession();
-      if (sessionResult.error) throw sessionResult.error;
-      const session = sessionResult.data.session;
-      if (!session) throw new Error("Your login session expired. Enter your password again.");
-      const response = await fetch(window.JOVAN_SUPABASE_URL + "/functions/v1/login-email-verification", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": window.JOVAN_SUPABASE_ANON_KEY,
-          "Authorization": "Bearer " + session.access_token
-        },
-        body: JSON.stringify({ action: action, code: code || "" })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Email verification could not be completed.");
-      return result;
-    }
-    function clearLoginVerification() {
-      loginVerificationFields.classList.add("hidden");
-      verifyLoginButton.classList.add("hidden");
-      resendLoginCodeButton.classList.add("hidden");
-      loginButton.classList.toggle("hidden", mode !== "login");
-      loginEmailInput.disabled = false;
-      loginPasswordInput.disabled = false;
-      loginCodeInput.value = "";
-      loginCodeInput.required = false;
-      verificationPending = false;
     }
     function setMode(next) {
       if (next !== "login") {
         localAccountToMigrate = null;
         migrateLocalAccountButton.classList.add("hidden");
       }
-      if (verificationPending) {
-        getSupabaseClient().then(function (supabase) {
-          if (!supabase) return;
-          return supabase.auth.signOut({ scope: "local" }).then(function (result) {
-            if (result.error) console.error("Could not clear the unverified login session:", result.error.message);
-          });
-        }).catch(function (error) { console.error("Could not clear the unverified login session:", error); });
-      }
       mode = next; signup.classList.toggle("hidden", mode !== "signup"); login.classList.toggle("hidden", mode !== "login");
       signupButton.classList.toggle("hidden", mode !== "signup"); loginButton.classList.toggle("hidden", mode !== "login");
-      clearLoginVerification();
       emailInput.required = mode === "signup";
       passwordInput.required = mode === "signup";
       signup.querySelectorAll("input, select, textarea").forEach(function (field) { field.required = mode === "signup" && ["name", "email", "phone", "password"].indexOf(field.name) >= 0; });
@@ -102,7 +59,7 @@
       form.elements.category.value = account.category || savedStore && savedStore.category || "";
       form.elements.delivery.value = account.delivery || "";
       updateRoleFields();
-      message.textContent = "Review these details and create your JOVAN account. Confirm your email to securely connect this profile and its saved data.";
+      message.textContent = "Review these details and create your JOVAN account to connect this profile and its saved data.";
     }
     function updateRoleFields() {
       const selected = form.querySelector('input[name="role"]:checked');
@@ -241,12 +198,10 @@
         const supabase = await getSupabaseClient();
         const email = normalizeEmail(emailInput.value);
         const password = passwordInput.value;
-        const redirectOrigin = window.JOVAN_SITE_URL ? new URL(window.JOVAN_SITE_URL).origin : location.origin;
         const result = await supabase.auth.signUp({
           email: email,
           password: password,
           options: {
-            emailRedirectTo: new URL("/auth.html?mode=login", redirectOrigin).href,
             data: {
               full_name: String(form.elements.name.value).trim(),
               phone: String(form.elements.phone.value).trim(),
@@ -268,9 +223,10 @@
         }
         console.info("User signed up:", result.data.user);
         if (result.data.session) {
-          const signOutResult = await supabase.auth.signOut({ scope: "local" });
-          if (signOutResult.error) console.error("Could not clear the unconfirmed signup session:", signOutResult.error.message);
-          message.textContent = "Supabase did not require email confirmation for signup. Enable email confirmations in Supabase Auth, then try again.";
+          persistSupabaseAccount(result.data.user, true);
+          await J.flush();
+          message.textContent = "Your JOVAN account is ready. Taking you to your dashboard...";
+          window.setTimeout(function () { location.href = "dashboard.html"; }, 700);
           return;
         }
         if (result.data.user) {
@@ -283,7 +239,7 @@
             return;
           }
         }
-        message.textContent = "Thank you for choosing JOVAN. Check your email for the confirmation link to activate your account.";
+        message.textContent = "Your account was created, but Supabase is still requiring email confirmation. Turn off Confirm email in Supabase Authentication settings, then log in.";
       } catch (error) {
         console.error("Supabase signup failed.", error);
         message.textContent = "Could not connect to Supabase. Check the project URL, anon key, and network connection.";
@@ -304,7 +260,7 @@
       const phone = supabasePhone(identifier);
       if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { message.textContent = "Enter a valid email address."; return; }
       if (!isEmail && !/^\+[1-9]\d{6,14}$/.test(phone)) { message.textContent = "Enter a valid phone number, including its country code."; return; }
-      if (!J.write(J.KEYS.session, null)) { message.textContent = "Could not safely start the email verification step."; return; }
+      if (!J.write(J.KEYS.session, null)) { message.textContent = "Could not safely clear the previous JOVAN session."; return; }
       message.textContent = "";
       loginButton.disabled = true;
       try {
@@ -313,6 +269,10 @@
         const result = await supabase.auth.signInWithPassword(credentials);
         if (result.error) {
           console.error("Supabase login error:", result.error.message);
+          if (result.error.code === "email_not_confirmed") {
+            message.textContent = "Supabase is still requiring email confirmation. Turn off Confirm email in Supabase Authentication settings, then log in again.";
+            return;
+          }
           const storedUsers = J.read(J.KEYS.users, []);
           const localUsers = Array.isArray(storedUsers) ? storedUsers : [];
           const localAccount = localUsers.find(function (candidate) {
@@ -328,77 +288,24 @@
           return;
         }
         console.info("User logged in:", result.data.user);
-        try {
-          await requestLoginVerification(supabase, "send");
-          verificationPending = true;
-          loginEmailInput.disabled = true;
-          loginPasswordInput.disabled = true;
-          loginCodeInput.required = true;
-          loginVerificationFields.classList.remove("hidden");
-          loginButton.classList.add("hidden");
-          verifyLoginButton.classList.remove("hidden");
-          resendLoginCodeButton.classList.remove("hidden");
-          message.textContent = "Password accepted. Enter the six-digit code sent to your email to finish signing in.";
-        } catch (error) {
-          const signOutResult = await supabase.auth.signOut({ scope: "local" });
-          if (signOutResult.error) console.error("Could not clear the unverified login session:", signOutResult.error.message);
-          throw error;
-        }
-      } catch (error) {
-        console.error("Supabase login failed.", error);
-        message.textContent = error.message || "Could not start email verification. Check the Supabase function and email setup.";
-      } finally {
-        loginButton.disabled = false;
-      }
-    });
-    verifyLoginButton.addEventListener("click", async function () {
-      const code = loginCodeInput.value.trim();
-      if (!/^\d{6}$/.test(code)) {
-        message.textContent = "Enter the six-digit verification code from your email.";
-        return;
-      }
-      verifyLoginButton.disabled = true;
-      try {
-        const supabase = await getSupabaseClient();
-        const verification = await requestLoginVerification(supabase, "verify", code);
-        const userResult = await supabase.auth.getUser();
-        if (userResult.error || !userResult.data.user) throw userResult.error || new Error("Could not confirm your Supabase account.");
-        persistSupabaseAccount(userResult.data.user, true);
+        persistSupabaseAccount(result.data.user, true);
         await J.flush();
-        if (verification.loginAlertSent === false) {
-          message.textContent = "Email verified, but JOVAN could not send the sign-in alert. Check your email provider setup.";
-          window.setTimeout(function () { location.href = returnPath() || "dashboard.html"; }, 1400);
-          return;
-        }
         location.href = returnPath() || "dashboard.html";
       } catch (error) {
-        console.error("Could not verify the login email code:", error);
-        message.textContent = error.message || "Could not verify that code. Try again or request a new one.";
+        console.error("Supabase login failed.", error);
+        message.textContent = error.message || "Could not log in. Check your account details and try again.";
       } finally {
-        verifyLoginButton.disabled = false;
-      }
-    });
-    resendLoginCodeButton.addEventListener("click", async function () {
-      resendLoginCodeButton.disabled = true;
-      try {
-        const supabase = await getSupabaseClient();
-        await requestLoginVerification(supabase, "send");
-        message.textContent = "A new verification code has been sent to your email.";
-      } catch (error) {
-        console.error("Could not resend the login verification code:", error);
-        message.textContent = error.message || "Could not resend the code. Try again shortly.";
-      } finally {
-        resendLoginCodeButton.disabled = false;
+        loginButton.disabled = false;
       }
     });
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       if (!window.JOVAN_SUPABASE_URL || !window.JOVAN_SUPABASE_ANON_KEY) {
-        message.textContent = "Supabase must be configured to require signup and sign-in email verification.";
+        message.textContent = "JOVAN sign-in is not available because its account service is not configured.";
         return;
       }
       if (mode === "signup") signupButton.click();
-      else if (!verificationPending) loginButton.click();
+      else loginButton.click();
     });
   });
 }());

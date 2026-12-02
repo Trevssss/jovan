@@ -1,20 +1,12 @@
 # Supabase account setup
 
 1. Add your Supabase project URL and publishable anon key to `js/supabase-config.js`. Never put a service-role key in browser code.
-2. In Supabase **SQL Editor**, run `SUPABASE_PUBLIC_STORES.sql`. Before running `SUPABASE_EMAIL_VERIFICATION.sql`, enable RLS on `public.orders` (if that table exists) and retain appropriate owner/customer policies; the script adds its verification restriction only when RLS is already enabled.
-3. In Supabase, enable **Authentication → Providers → Email** and email confirmations. For reliable delivery, configure custom SMTP in Supabase Auth.
-4. Create a Resend account, verify a sender domain, and deploy `supabase/functions/login-email-verification/index.ts` with Supabase CLI: `supabase functions deploy login-email-verification`. Keep JWT verification enabled.
-5. In **Supabase → Edge Functions → Secrets**, set `RESEND_API_KEY`, `JOVAN_EMAIL_FROM` (for example `JOVAN <security@your-verified-domain>`), and a random `JOVAN_EMAIL_CHALLENGE_SECRET`. Never put these secrets in browser code. Supabase supplies its URL and service-role environment variables to the function.
-6. In **Authentication → URL Configuration**, set **Site URL** to `https://jovanon.vercel.app` and add `https://jovanon.vercel.app/auth.html` to **Redirect URLs**. The JOVAN config also explicitly sends signup confirmation back to this production URL. For local testing only, keep the web server running at `http://127.0.0.1:8000` and separately allow `http://127.0.0.1:8000/auth.html`; local links only open while that server is running.
-7. In **Authentication → Email Templates → Confirm signup**, use a subject such as **Thank you for choosing JOVAN — confirm your account** and include this message before the confirmation link:
+2. In Supabase **Authentication → Sign In / Providers → Email**, turn **Confirm email** off. New users can then sign up and use JOVAN immediately with their email and password; login does not send an email code.
+3. In Supabase **SQL Editor**, run `SUPABASE_PUBLIC_STORES.sql`, then run `SUPABASE_DISABLE_EMAIL_VERIFICATION.sql`. The second script removes only JOVAN's extra verification policies; it leaves the existing owner/customer row-level security policies in place. If `public.orders` exists, retain its privacy and owner/customer policies. Do not run the legacy `SUPABASE_EMAIL_VERIFICATION.sql`, which adds the old verification restrictions.
+4. No Resend account, email-verification Edge Function, or confirmation-email template is needed for JOVAN sign-in. The old deployed function may remain unused.
+5. In **Authentication → URL Configuration**, set **Site URL** to `https://jovanon.vercel.app` as the project's public URL.
 
-   > Thank you for choosing JOVAN. This is your confirmation email. Confirm your email address using the link below to activate your account.
-
-Signup sends Supabase's confirmation link. Every password login then sends a six-digit email code; successful verification also sends a sign-in alert. The login verification and alert emails use the deployed Edge Function and Resend. If signup confirmation is disabled, JOVAN will refuse to create a signed-in session.
-
-Accounts created before Supabase was configured exist only in that browser and cannot pass Supabase password or email verification. If the entered password matches a saved browser profile, the login page offers **Continue with sign-up** to prefill the account details and connect its saved JOVAN data to a new Supabase account. Confirm the signup email, then log in with the new Supabase credentials. If a Supabase account already exists for that email, use its Supabase password instead.
-
-Supabase's built-in MFA factors are authenticator apps and phone codes, not email. JOVAN's email second step therefore uses the server-side Edge Function. It stores only hashed, expiring codes and rate-limits requests. `SUPABASE_EMAIL_VERIFICATION.sql` also restricts JOVAN store edits, payment-detail access, and (when RLS is already enabled) order-table access to verified sessions. Keep RLS enabled on private tables and maintain their owner/customer policies.
+Existing accounts can log in with their email and password after **Confirm email** is turned off. Accounts that were only saved in a browser can use **Continue with sign-up** to transfer their saved JOVAN profile and create an online account.
 
 Vendor bank details are entered in **Dashboard → Store builder**. Customers see the vendor's details at checkout and transfer payment directly. JOVAN does not verify bank transfers; vendors must confirm payment themselves.
 
