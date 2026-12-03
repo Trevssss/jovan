@@ -30,7 +30,7 @@
       signupButton.classList.toggle("hidden", mode !== "signup"); loginButton.classList.toggle("hidden", mode !== "login");
       emailInput.required = mode === "signup";
       passwordInput.required = mode === "signup";
-      signup.querySelectorAll("input, select, textarea").forEach(function (field) { field.required = mode === "signup" && ["name", "email", "phone", "password"].indexOf(field.name) >= 0; });
+      signup.querySelectorAll("input, select, textarea").forEach(function (field) { field.required = mode === "signup" && ["name", "email", "password"].indexOf(field.name) >= 0; });
       form.querySelectorAll('input[name="role"]').forEach(function (field) { field.required = mode === "signup"; });
       form.querySelector('[name="identifier"]').required = mode === "login";
       form.querySelector('[name="loginPassword"]').required = mode === "login";
@@ -52,8 +52,7 @@
       const roleInput = role ? form.querySelector('input[name="role"][value="' + role + '"]') : null;
       if (roleInput) roleInput.checked = true;
       form.elements.name.value = account.name || "";
-      emailInput.value = account.email || (loginEmailInput.value.indexOf("@") >= 0 ? loginEmailInput.value.trim() : "");
-      form.elements.phone.value = account.phone || (loginEmailInput.value.indexOf("@") < 0 ? loginEmailInput.value.trim() : "");
+      emailInput.value = account.email || normalizeEmail(loginEmailInput.value);
       passwordInput.value = loginPasswordInput.value;
       form.elements.businessName.value = account.businessName || savedStore && savedStore.name || "";
       form.elements.category.value = account.category || savedStore && savedStore.category || "";
@@ -69,27 +68,9 @@
       form.querySelector('[name="category"]').required = mode === "signup" && !!selected && selected.value === "vendor";
       form.querySelector('[name="delivery"]').required = mode === "signup" && !!selected && selected.value === "customer";
     }
-    function normalizePhone(value) {
-      const digits = String(value || "").replace(/\D/g, "");
-      return digits.indexOf("234") === 0 ? "0" + digits.slice(3) : digits;
-    }
-    function phoneLoginDisabled(error) {
-      return !!error && /phone logins? (?:are )?disabled/i.test(String(error.message || ""));
-    }
-    function supabasePhone(value) {
-      const input = String(value || "").trim();
-      const digits = input.replace(/\D/g, "");
-      if (!digits) return "";
-      if (input.charAt(0) === "+") return "+" + digits;
-      if (digits.indexOf("234") === 0) return "+" + digits;
-      if (digits.charAt(0) === "0") return "+234" + digits.slice(1);
-      return "+" + digits;
-    }
     function normalizeEmail(value) { return String(value || "").trim().toLowerCase(); }
-    function matchesIdentifier(user, identifier) {
-      if (identifier.indexOf("@") >= 0) return normalizeEmail(user.email) === normalizeEmail(identifier);
-      const phone = normalizePhone(identifier);
-      return !!phone && normalizePhone(user.phone) === phone;
+    function matchesEmail(user, email) {
+      return normalizeEmail(user.email) === email;
     }
     function persistSupabaseAccount(authUser, activateSession) {
       const metadata = authUser.user_metadata || {};
@@ -104,7 +85,6 @@
         id: authUser.id,
         name: String(metadata.full_name || existing && existing.name || authUser.email || "JOVAN member").trim(),
         email: normalizeEmail(authUser.email || existing && existing.email),
-        phone: String(metadata.phone || existing && existing.phone || ""),
         role: role,
         delivery: String(metadata.delivery || existing && existing.delivery || ""),
         followed: existing && Array.isArray(existing.followed) ? existing.followed : [],
@@ -112,6 +92,7 @@
         authProvider: "supabase"
       });
       delete profile.password;
+      delete profile.phone;
       if (existing && existing.id !== authUser.id) {
         [
           [J.KEYS.orders, ["customerId", "vendorId"]],
@@ -201,13 +182,12 @@
         const supabase = await getSupabaseClient();
         const email = normalizeEmail(emailInput.value);
         const password = passwordInput.value;
-        const result = await supabase.auth.signUp({
+        const signupResult = await supabase.auth.signUp({
           email: email,
           password: password,
           options: {
             data: {
               full_name: String(form.elements.name.value).trim(),
-              phone: String(form.elements.phone.value).trim(),
               role: String(form.querySelector('input[name="role"]:checked').value),
               business_name: String(form.elements.businessName.value || "").trim(),
               category: String(form.elements.category.value || ""),
@@ -215,34 +195,38 @@
             }
           }
         });
-        if (result.error) {
-          console.error("Supabase signup error:", result.error.message);
-          message.textContent = result.error.message;
+        if (signupResult.error) {
+          console.error("Supabase signup error:", signupResult.error.message);
+          message.textContent = signupResult.error.message;
           return;
         }
-        if (result.data.user && Array.isArray(result.data.user.identities) && result.data.user.identities.length === 0) {
+        if (signupResult.data.user && Array.isArray(signupResult.data.user.identities) && signupResult.data.user.identities.length === 0) {
           message.textContent = "An account with that email already exists. Log in with it instead.";
           return;
         }
-        console.info("User signed up:", result.data.user);
-        if (result.data.session) {
-          persistSupabaseAccount(result.data.user, true);
-          await J.flush();
-          message.textContent = "Your JOVAN account is ready. Taking you to your dashboard...";
-          window.setTimeout(function () { location.href = "dashboard.html"; }, 700);
-          return;
-        }
-        if (result.data.user) {
-          try {
-            persistSupabaseAccount(result.data.user, false);
-            await J.flush();
-          } catch (error) {
-            console.error("Could not save the JOVAN account profile.", error);
-            message.textContent = "Your Supabase account was created, but JOVAN could not save its profile in this browser.";
+        console.info("User signed up:", signupResult.data.user);
+        let authUser = signupResult.data.session && signupResult.data.session.user || signupResult.data.user;
+        if (!signupResult.data.session) {
+          const loginResult = await supabase.auth.signInWithPassword({ email: email, password: password });
+          if (loginResult.error) {
+            console.error("Automatic sign-in after signup failed:", loginResult.error.message);
+            message.textContent = loginResult.error.code === "email_not_confirmed"
+              ? "Supabase email confirmation is still enabled. Turn off Confirm email in Supabase Authentication settings to sign up and enter immediately."
+              : "Your account was created, but automatic sign-in failed: " + loginResult.error.message;
             return;
           }
+          authUser = loginResult.data.session && loginResult.data.session.user || loginResult.data.user;
         }
-        message.textContent = "Your account was created, but Supabase is still requiring email confirmation. Turn off Confirm email in Supabase Authentication settings, then log in.";
+        if (!authUser) throw new Error("Supabase created the account but did not return a signed-in user.");
+        try {
+          persistSupabaseAccount(authUser, true);
+          await J.flush();
+        } catch (error) {
+          console.error("Could not save the new JOVAN account profile.", error);
+          message.textContent = "Your account is signed in, but JOVAN could not save its profile: " + error.message;
+          return;
+        }
+        location.href = "dashboard.html";
       } catch (error) {
         console.error("Supabase signup failed.", error);
         message.textContent = "Could not connect to Supabase. Check the project URL, anon key, and network connection.";
@@ -254,15 +238,11 @@
       if (!window.JOVAN_SUPABASE_URL || !window.JOVAN_SUPABASE_ANON_KEY) return;
       event.preventDefault();
       if (!form.reportValidity()) return;
-      const identifier = loginEmailInput.value.trim();
+      const email = normalizeEmail(loginEmailInput.value);
       const password = loginPasswordInput.value;
       localAccountToMigrate = null;
       migrateLocalAccountButton.classList.add("hidden");
-      const isEmail = identifier.indexOf("@") >= 0;
-      const email = normalizeEmail(identifier);
-      const phone = supabasePhone(identifier);
-      if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { message.textContent = "Enter a valid email address."; return; }
-      if (!isEmail && !/^\+[1-9]\d{6,14}$/.test(phone)) { message.textContent = "Enter a valid phone number, including its country code."; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { message.textContent = "Enter a valid email address."; return; }
       if (!J.write(J.KEYS.session, null)) { message.textContent = "Could not safely clear the previous JOVAN session."; return; }
       message.textContent = "";
       loginButton.disabled = true;
@@ -270,22 +250,7 @@
         const supabase = await getSupabaseClient();
         const storedUsers = J.read(J.KEYS.users, []);
         const localUsers = Array.isArray(storedUsers) ? storedUsers : [];
-        let result = await supabase.auth.signInWithPassword(
-          isEmail ? { email: email, password: password } : { phone: phone, password: password }
-        );
-        if (result.error && !isEmail && phoneLoginDisabled(result.error)) {
-          const localPhoneAccount = localUsers.find(function (candidate) {
-            return matchesIdentifier(candidate, identifier) && candidate.email;
-          });
-          if (!localPhoneAccount) {
-            message.textContent = "Phone sign-in is disabled in this Supabase project. Use your account email, or enable phone authentication in Supabase for phone login.";
-            return;
-          }
-          result = await supabase.auth.signInWithPassword({
-            email: normalizeEmail(localPhoneAccount.email),
-            password: password
-          });
-        }
+        const result = await supabase.auth.signInWithPassword({ email: email, password: password });
         if (result.error) {
           console.error("Supabase login error:", result.error.message);
           if (result.error.code === "email_not_confirmed") {
@@ -293,7 +258,7 @@
             return;
           }
           const localAccount = localUsers.find(function (candidate) {
-            return matchesIdentifier(candidate, identifier) && candidate.password === password;
+            return matchesEmail(candidate, email) && candidate.password === password;
           });
           if (localAccount && result.error.code === "invalid_credentials") {
             localAccountToMigrate = localAccount;

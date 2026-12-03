@@ -80,6 +80,23 @@
   }
   function whenReady() { return databaseReady; }
   function flush() { return writeQueue; }
+  function removeLegacyProfilePhones() {
+    let usersChanged = false;
+    const storedUsers = read(KEYS.users, []);
+    const users = Array.isArray(storedUsers) ? storedUsers.map(function (user) {
+      if (!user || typeof user !== "object" || !Object.prototype.hasOwnProperty.call(user, "phone")) return user;
+      const profile = Object.assign({}, user);
+      delete profile.phone;
+      usersChanged = true;
+      return profile;
+    }) : storedUsers;
+    if (usersChanged) write(KEYS.users, users);
+    const session = read(KEYS.session, null);
+    if (session && typeof session === "object" && Object.prototype.hasOwnProperty.call(session, "phone")) {
+      delete session.phone;
+      write(KEYS.session, session);
+    }
+  }
   function getSupabaseClient() {
     const url = window.JOVAN_SUPABASE_URL;
     const anonKey = window.JOVAN_SUPABASE_ANON_KEY;
@@ -229,7 +246,10 @@
   document.addEventListener("DOMContentLoaded", function () {
     initMobileNav();
     initPointerEffects();
-    whenReady().then(navigateAccount);
+    whenReady().then(function () {
+      removeLegacyProfilePhones();
+      return flush();
+    }).then(navigateAccount);
     document.addEventListener("jovan:wishlist", function () { updateWishlistCount(currentUser()); });
     window.addEventListener("storage", function (event) { if (event.key === KEYS.wishlist || event.key === KEYS.session) navigateAccount(); });
   });

@@ -390,8 +390,11 @@
     if (product.kind === "service") {
       const brief = window.prompt("Tell " + store.name + " a little about the bespoke work you have in mind:");
       if (brief === null) return;
+      const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:");
+      if (customerPhone === null) return;
+      if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this inquiry.", true); return; }
       const inquiries = J.read(K.inquiries, []);
-      const inquiry = { id: "q-" + Date.now().toString(36), storeId: store.id, vendorId: store.ownerId, customerId: user.id, customerName: user.name, customerPhone: user.phone, serviceName: product.name, brief: brief.trim(), createdAt: new Date().toISOString() };
+      const inquiry = { id: "q-" + Date.now().toString(36), storeId: store.id, vendorId: store.ownerId, customerId: user.id, customerName: user.name, customerPhone: customerPhone.trim(), serviceName: product.name, brief: brief.trim(), createdAt: new Date().toISOString() };
       if (!J.write(K.inquiries, [inquiry].concat(inquiries))) return;
       J.addNotification(store.ownerId, "New bespoke inquiry", user.name + " asked about " + product.name + ".", "inquiry", { id: inquiry.id });
       await J.flush();
@@ -421,6 +424,9 @@
       J.toast("Enter a delivery location to place this order.", true);
       return;
     }
+    const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:");
+    if (customerPhone === null) return;
+    if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this order.", true); return; }
     if (deliveryLocation !== String(user.delivery || "")) {
       user.delivery = deliveryLocation;
       const users = J.read(K.users, []).map(function (item) { return item.id === user.id ? Object.assign({}, item, { delivery: deliveryLocation }) : item; });
@@ -432,7 +438,7 @@
       vendorId: store.ownerId,
       customerId: user.id,
       customerName: user.name,
-      customerPhone: user.phone,
+      customerPhone: customerPhone.trim(),
       delivery: deliveryLocation,
       itemId: product.id,
       itemName: product.name,
@@ -450,7 +456,7 @@
     if (supabase) {
       const customerDetail = [
         "Name: " + user.name,
-        "Phone: " + user.phone,
+        "Phone: " + customerPhone.trim(),
         "Address: " + String(user.delivery || "")
       ].join("\n");
       const result = await supabase.from("orders").insert({
@@ -811,11 +817,11 @@
         root.innerHTML = '<div class="panel-title-row"><div><h2>Your orders</h2><p>Your order history is private to your account.</p></div><a class="store-link" href="marketplace.html">Explore marketplace ↗</a></div>' + (orders.length ? '<div class="dashboard-subpanel">' + orderRows + '</div>' : '<div class="empty-state"><strong>No orders yet.</strong>When you place an order, it will be tracked here. <a class="store-link" href="marketplace.html">Browse the marketplace ↗</a></div>');
       }
     } else if (view === "profile") {
-      root.innerHTML = '<div class="panel-title-row"><div><h2>Your profile</h2><p>Keep your contact and delivery preferences up to date.</p></div></div><form class="dashboard-form" id="profile-form"><div class="form-grid"><label>Full name<input name="name" required value="' + J.escapeHtml(user.name) + '"></label><label>Email<input name="email" type="email" required value="' + J.escapeHtml(user.email) + '"></label><label>Phone<input name="phone" required value="' + J.escapeHtml(user.phone) + '"></label><label>Delivery location / preferences<input name="delivery" value="' + J.escapeHtml(user.delivery || "") + '"></label></div><button class="button button-primary">Save profile <span>↗</span></button></form>';
+      root.innerHTML = '<div class="panel-title-row"><div><h2>Your profile</h2><p>Keep your contact and delivery preferences up to date.</p></div></div><form class="dashboard-form" id="profile-form"><div class="form-grid"><label>Full name<input name="name" required value="' + J.escapeHtml(user.name) + '"></label><label>Email<input name="email" type="email" required value="' + J.escapeHtml(user.email) + '"></label><label>Delivery location / preferences<input name="delivery" value="' + J.escapeHtml(user.delivery || "") + '"></label></div><button class="button button-primary">Save profile <span>↗</span></button></form>';
       document.getElementById("profile-form").addEventListener("submit", async function (event) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        const changes = { name: String(data.get("name")).trim(), email: String(data.get("email")).trim().toLowerCase(), phone: String(data.get("phone")).trim(), delivery: String(data.get("delivery")).trim() };
+        const changes = { name: String(data.get("name")).trim(), email: String(data.get("email")).trim().toLowerCase(), delivery: String(data.get("delivery")).trim() };
         const users = J.read(K.users, []).map(function (item) { return item.id === user.id ? Object.assign({}, item, changes) : item; });
         const updated = users.find(function (item) { return item.id === user.id; });
         if (!updated) { J.toast("Your profile could not be found.", true); return; }
