@@ -56,6 +56,7 @@
       passwordInput.value = loginPasswordInput.value;
       form.elements.businessName.value = account.businessName || savedStore && savedStore.name || "";
       form.elements.category.value = account.category || savedStore && savedStore.category || "";
+      form.elements.phone.value = role === "customer" ? account.phone || "" : "";
       form.elements.delivery.value = account.delivery || "";
       updateRoleFields();
       message.textContent = "Review these details and create your JOVAN account to connect this profile and its saved data.";
@@ -92,7 +93,8 @@
         authProvider: "supabase"
       });
       delete profile.password;
-      delete profile.phone;
+      if (role === "customer") profile.phone = String(metadata.phone || existing && existing.phone || "").trim();
+      else delete profile.phone;
       if (existing && existing.id !== authUser.id) {
         [
           [J.KEYS.orders, ["customerId", "vendorId"]],
@@ -182,15 +184,22 @@
         const supabase = await getSupabaseClient();
         const email = normalizeEmail(emailInput.value);
         const password = passwordInput.value;
+        const role = String(form.querySelector('input[name="role"]:checked').value);
+        const customerPhone = String(form.elements.phone.value || "").trim();
+        if (role === "customer" && customerPhone && customerPhone.replace(/\D/g, "").length < 7) {
+          message.textContent = "Enter a valid phone number, or leave the optional field blank.";
+          return;
+        }
         const signupResult = await supabase.auth.signUp({
           email: email,
           password: password,
           options: {
             data: {
               full_name: String(form.elements.name.value).trim(),
-              role: String(form.querySelector('input[name="role"]:checked').value),
+              role: role,
               business_name: String(form.elements.businessName.value || "").trim(),
               category: String(form.elements.category.value || ""),
+              phone: role === "customer" ? customerPhone : "",
               delivery: String(form.elements.delivery.value || "").trim()
             }
           }

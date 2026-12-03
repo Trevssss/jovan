@@ -367,6 +367,44 @@
     if (dialog && dialog.open) dialog.close();
     if (location.pathname.toLowerCase().endsWith("marketplace.html") && location.search) history.replaceState(null, "", "marketplace.html");
   }
+  function showPaymentInstructions(order, bankName, accountName, accountNumber) {
+    const amountToCopy = String(Number(order.total) || 0);
+    const dialog = document.createElement("dialog");
+    dialog.className = "payment-dialog";
+    dialog.setAttribute("aria-labelledby", "payment-dialog-title");
+    dialog.innerHTML =
+      '<div class="payment-dialog-heading"><span class="eyebrow">ORDER PLACED</span><button type="button" class="payment-dialog-close" aria-label="Close payment details">×</button></div>' +
+      '<h2 id="payment-dialog-title">Transfer payment to the vendor</h2>' +
+      '<p class="payment-dialog-intro">Use the details below in your banking app. Copy the exact amount or account number to paste during the transfer.</p>' +
+      '<div class="payment-copy-row"><span><small>Amount to transfer</small><strong>' + J.escapeHtml(J.formatMoney(order.total, order.currency)) + '</strong></span><button type="button" class="button button-outline" data-copy-value="' + J.escapeHtml(amountToCopy) + '" data-copy-label="amount">Copy amount</button></div>' +
+      '<div class="payment-copy-row"><span><small>Bank</small><strong>' + J.escapeHtml(bankName) + '</strong></span></div>' +
+      '<div class="payment-copy-row"><span><small>Account name</small><strong>' + J.escapeHtml(accountName) + '</strong></span></div>' +
+      '<div class="payment-copy-row"><span><small>Account number</small><strong class="payment-account-number">' + J.escapeHtml(accountNumber) + '</strong></span><button type="button" class="button button-outline" data-copy-value="' + J.escapeHtml(accountNumber) + '" data-copy-label="account number">Copy number</button></div>' +
+      '<p class="payment-reference">Order reference: <strong>' + J.escapeHtml(order.id) + '</strong></p>' +
+      '<p class="payment-dialog-note">JOVAN does not verify bank transfers. Confirm payment directly with the vendor before they fulfill your order.</p>' +
+      '<button type="button" class="button button-primary payment-dialog-done">Done</button>';
+    dialog.querySelector(".payment-dialog-close").addEventListener("click", function () { dialog.close(); });
+    dialog.querySelector(".payment-dialog-done").addEventListener("click", function () { dialog.close(); });
+    dialog.querySelectorAll("[data-copy-value]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const label = button.dataset.copyLabel;
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+          J.toast("Clipboard access is unavailable. Select and copy the " + label + " manually.", true);
+          return;
+        }
+        navigator.clipboard.writeText(button.dataset.copyValue).then(function () {
+          J.toast("Copied the " + label + ".");
+        }).catch(function (error) {
+          console.error("Could not copy the payment " + label + ":", error);
+          J.toast("Could not copy the " + label + ". Select and copy it manually.", true);
+        });
+      });
+    });
+    dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", function () { dialog.remove(); });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
   async function followStore(storeId) {
     const user = J.currentUser(); if (!user) { location.href = "auth.html?mode=login&next=" + encodeURIComponent("store.html?store=" + storeId); return; }
     if (!hasCustomerAccess(user)) { J.toast("Following stores is available from a customer profile.", true); return; }
@@ -390,7 +428,7 @@
     if (product.kind === "service") {
       const brief = window.prompt("Tell " + store.name + " a little about the bespoke work you have in mind:");
       if (brief === null) return;
-      const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:");
+      const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:", user.phone || "");
       if (customerPhone === null) return;
       if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this inquiry.", true); return; }
       const inquiries = J.read(K.inquiries, []);
@@ -424,7 +462,7 @@
       J.toast("Enter a delivery location to place this order.", true);
       return;
     }
-    const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:");
+    const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:", user.phone || "");
     if (customerPhone === null) return;
     if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this order.", true); return; }
     if (deliveryLocation !== String(user.delivery || "")) {
@@ -474,17 +512,9 @@
     J.addNotification(store.ownerId, "New customer order received!", user.name + " ordered " + product.name + ".", "order", { id: order.id });
     J.addNotification(user.id, "Order placed", "Your order for " + product.name + " is with " + store.name + ".", "order", { id: order.id });
     await J.flush();
-    window.alert(
-      "Order placed. Pay the vendor directly by bank transfer:\n\n" +
-      "Amount: " + J.formatMoney(order.total, order.currency) + "\n" +
-      "Bank: " + bankName + "\n" +
-      "Account name: " + accountName + "\n" +
-      "Account number: " + accountNumber + "\n" +
-      "Order reference: " + order.id + "\n\n" +
-      "JOVAN does not verify bank transfers. Confirm payment directly with the vendor before they fulfill your order."
-    );
-    J.toast("Order placed! The vendor will be in touch.");
     if (document.getElementById("full-store-root")) renderFullStore(); else closeStoreDetail();
+    showPaymentInstructions(order, bankName, accountName, accountNumber);
+    J.toast("Order placed! The vendor will be in touch.");
   }
   function renderDashboard() {
     const content = document.getElementById("dashboard-content"); if (!content) return;
