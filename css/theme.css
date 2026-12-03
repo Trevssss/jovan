@@ -138,6 +138,24 @@ body,
   color: #8e492c;
 }
 
+.store-delete-panel {
+  border: 1px solid #e8c5c0;
+}
+
+.store-delete-panel h3 {
+  color: #963e34;
+}
+
+.store-delete-panel .button-outline {
+  border-color: #c7847b;
+  color: #963e34;
+}
+
+.store-delete-panel .button-outline:hover {
+  border-color: #963e34;
+  color: #7b2c26;
+}
+
 .intro-section h2 em,
 .section-heading h2 em,
 .dashboard-welcome h1 em,

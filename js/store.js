@@ -81,7 +81,6 @@
       .order("created_at", { ascending: false });
     if (result.error) throw result.error;
     const remoteRows = Array.isArray(result.data) ? result.data.slice() : [];
-    const remoteIds = new Set(remoteRows.map(function (row) { return row.store_id; }));
     const sessionResult = await supabase.auth.getSession();
     if (sessionResult.error) throw sessionResult.error;
     const authUser = sessionResult.data.session && sessionResult.data.session.user;
@@ -112,11 +111,24 @@
         }
       });
       const localStores = J.getStores().filter(function (store) {
-        return store.ownerId === authUser.id && !remoteIds.has(store.id);
+        return store.ownerId === authUser.id;
       });
       for (let index = 0; index < localStores.length; index += 1) {
-        await publishSharedStore(localStores[index], supabase);
-        remoteStores.push(localStores[index]);
+        const localStore = localStores[index];
+        const remoteIndex = remoteStores.findIndex(function (store) {
+          return store.id === localStore.id && store.ownerId === authUser.id;
+        });
+        if (remoteIndex < 0) {
+          await publishSharedStore(localStore, supabase);
+          remoteStores.push(localStore);
+          continue;
+        }
+        const localUpdatedAt = Date.parse(localStore.updatedAt || localStore.createdAt || "");
+        const remoteUpdatedAt = Date.parse(remoteStores[remoteIndex].updatedAt || remoteStores[remoteIndex].createdAt || "");
+        if (Number.isFinite(localUpdatedAt) && localUpdatedAt > remoteUpdatedAt) {
+          await publishSharedStore(localStore, supabase);
+          remoteStores[remoteIndex] = localStore;
+        }
       }
     }
     sharedStoreCache = remoteStores;
@@ -491,7 +503,7 @@
       }
       location.href = "how-it-works.html";
     };
-    if (user.role === "customer" && new URLSearchParams(location.search).get("mode") === "vendor-setup") {
+    if ((user.role === "customer" || user.role === "vendor") && new URLSearchParams(location.search).get("mode") === "vendor-setup") {
       renderVendorSetup(user);
       return;
     }
@@ -548,7 +560,10 @@
       const session = Object.assign({}, updatedUser);
       delete session.password;
       if (!J.write(K.session, session)) return;
-      try { await publishSharedStore(store); }
+      try {
+        await J.flush();
+        await publishSharedStore(store);
+      }
       catch (error) {
         console.error("Could not publish the new vendor store:", error.message);
         J.toast("The store is saved in this browser, but could not be fully shared through Supabase: " + error.message, true);
@@ -580,7 +595,7 @@
   }
   function renderVendorPanel(user, view, root) {
     const store = J.getStores().find(function (item) { return item.ownerId === user.id; });
-    if (!store) { root.innerHTML = '<div class="empty-state"><strong>Your store needs a home.</strong>Create a store profile to get started.</div>'; return; }
+    if (!store) { root.innerHTML = '<div class="empty-state"><strong>Your store needs a home.</strong>Create a store profile to get started. <a class="store-link" href="dashboard.html?mode=vendor-setup">Create a new store ↗</a></div>'; return; }
     const orders = J.getOrders().filter(function (order) { return order.vendorId === user.id; });
     if (view === "overview") {
       const pending = orders.filter(function (order) { return order.status === "Pending"; }).length;
@@ -590,8 +605,20 @@
       bindDashboardSwitches(root);
     } else if (view === "store") {
       const artworkMode = store.artworkMode || (store.bannerImage || store.logoImage ? "custom" : "default");
-      root.innerHTML = '<div class="panel-title-row"><div><h2>Store builder</h2><p>Make your storefront feel like the business behind it.</p></div></div><form id="store-form" class="dashboard-form"><div class="form-grid"><label>Store name<input name="name" required value="' + J.escapeHtml(store.name) + '"></label><label>Category<select name="category">' + ["Fashion","Food & Pastries","Tech","Graphic/Web Design","Beauty","Home & Living","Other"].map(function (item) { return '<option' + (item === store.category ? " selected" : "") + '>' + item + "</option>"; }).join("") + '</select></label><label>Brand color<input name="theme" type="color" value="' + J.escapeHtml(store.theme || "#b66a3d") + '"></label><label>Contact link (WhatsApp or website)<input name="contact" value="' + J.escapeHtml(store.contact || "") + '" placeholder="https://wa.me/234…"></label></div><label>Store description<textarea name="description" rows="3">' + J.escapeHtml(store.description || "") + '</textarea></label><label>Store policies<textarea name="policies" rows="2" placeholder="Delivery, returns, and custom order details">' + J.escapeHtml(store.policies || "") + '</textarea></label><section class="store-artwork-editor"><div><h3>Store artwork</h3><p class="form-hint">Use the JOVAN default artwork or make the storefront yours with a cover and logo.</p></div><label>Artwork style<select name="artworkMode"><option value="default"' + (artworkMode === "default" ? " selected" : "") + '>JOVAN default artwork</option><option value="custom"' + (artworkMode === "custom" ? " selected" : "") + '>Use my own images</option></select></label><div id="store-image-fields"' + (artworkMode === "custom" ? "" : ' class="hidden"') + '><div class="form-grid">      <label>Store cover image<input type="file" name="bannerImage" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG, or WebP. Images are resized before saving.</small>' + filePreviewMarkup("store-banner-preview", store.bannerImage, "Store cover preview") + '</label><label>Store logo (optional)<input type="file" name="logoImage" accept="image/png,image/jpeg,image/webp"><small>Square images work best.</small>' + filePreviewMarkup("store-logo-preview", store.logoImage, "Store logo preview") + '</label></div></div></section><button class="button button-primary">Save store updates <span>↗</span></button></form><div class="dashboard-subpanel"><h3>Store privacy</h3><p class="form-hint">Your store profile is public. Sales, customer details, and this order inbox remain private to your account.</p></div>';
+      root.innerHTML = '<div class="panel-title-row"><div><h2>Store builder</h2><p>Make your storefront feel like the business behind it.</p></div></div><form id="store-form" class="dashboard-form"><div class="form-grid"><label>Store name<input name="name" required value="' + J.escapeHtml(store.name) + '"></label><label>Category<select name="category">' + ["Fashion","Food & Pastries","Tech","Graphic/Web Design","Beauty","Home & Living","Other"].map(function (item) { return '<option' + (item === store.category ? " selected" : "") + '>' + item + "</option>"; }).join("") + '</select></label><label>Brand color<input name="theme" type="color" value="' + J.escapeHtml(store.theme || "#b66a3d") + '"></label><label>Contact link (WhatsApp or website)<input name="contact" value="' + J.escapeHtml(store.contact || "") + '" placeholder="https://wa.me/234…"></label></div><label>Store description<textarea name="description" rows="3">' + J.escapeHtml(store.description || "") + '</textarea></label><label>Store policies<textarea name="policies" rows="2" placeholder="Delivery, returns, and custom order details">' + J.escapeHtml(store.policies || "") + '</textarea></label><section class="store-artwork-editor"><div><h3>Store artwork</h3><p class="form-hint">Use the JOVAN default artwork or make the storefront yours with a cover and logo.</p></div><label>Artwork style<select name="artworkMode"><option value="default"' + (artworkMode === "default" ? " selected" : "") + '>JOVAN default artwork</option><option value="custom"' + (artworkMode === "custom" ? " selected" : "") + '>Use my own images</option></select></label><div id="store-image-fields"' + (artworkMode === "custom" ? "" : ' class="hidden"') + '><div class="form-grid">      <label>Store cover image<input type="file" name="bannerImage" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG, or WebP. Images are resized before saving.</small>' + filePreviewMarkup("store-banner-preview", store.bannerImage, "Store cover preview") + '</label><label>Store logo (optional)<input type="file" name="logoImage" accept="image/png,image/jpeg,image/webp"><small>Square images work best.</small>' + filePreviewMarkup("store-logo-preview", store.logoImage, "Store logo preview") + '</label></div></div></section><button class="button button-primary">Save store updates <span>↗</span></button></form><div class="dashboard-subpanel"><h3>Store privacy</h3><p class="form-hint">Your store profile is public. Sales, customer details, and this order inbox remain private to your account.</p></div><div class="dashboard-subpanel store-delete-panel"><h3>Delete store</h3><p class="form-hint">This removes your public storefront and payment details. Past orders and inquiries are retained.</p><button type="button" class="button button-outline" id="delete-store-button">Delete my store</button></div>';
       const storeForm = document.getElementById("store-form");
+      document.getElementById("delete-store-button").addEventListener("click", async function (event) {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await deleteVendorStore(store, user);
+        } catch (error) {
+          console.error("Could not delete the vendor store:", error);
+          J.toast("Could not delete the store: " + error.message, true);
+        } finally {
+          button.disabled = false;
+        }
+      });
       const paymentSettings = document.createElement("section");
       paymentSettings.className = "store-artwork-editor";
       paymentSettings.innerHTML = '<div><h3>Bank transfer details</h3><p class="form-hint">Customers see these details at checkout so they can transfer payment directly to you.</p></div><div class="form-grid"><label>Bank name<input name="bankName" autocomplete="off" value="' + J.escapeHtml(store.bankName || "") + '" placeholder="Your bank"></label><label>Account name<input name="accountName" autocomplete="off" value="' + J.escapeHtml(store.accountName || "") + '" placeholder="Name on the account"></label><label>Account number<input name="accountNumber" inputmode="numeric" autocomplete="off" maxlength="20" value="' + J.escapeHtml(store.accountNumber || "") + '" placeholder="Bank account number"></label></div>';
@@ -677,6 +704,66 @@
       });
     }
   }
+  async function deleteVendorStore(store, user) {
+    if (!store || !user || store.ownerId !== user.id || !J.currentUser() || J.currentUser().id !== user.id) {
+      throw new Error("Only the signed-in store owner can delete this store.");
+    }
+    if (!window.confirm("Permanently remove your public store and payment details? Past orders and inquiries will remain.")) return;
+    const supabase = await J.getSupabaseClient();
+    let remoteStoreExists = false;
+    if (supabase) {
+      const sessionResult = await supabase.auth.getSession();
+      if (sessionResult.error) throw sessionResult.error;
+      const authUser = sessionResult.data.session && sessionResult.data.session.user;
+      if (!authUser || authUser.id !== user.id) {
+        throw new Error("Sign in to the Supabase account that owns this store before deleting it.");
+      }
+      const existingResult = await supabase.from("jovan_public_stores")
+        .select("store_id")
+        .eq("store_id", store.id)
+        .eq("owner_id", authUser.id)
+        .maybeSingle();
+      if (existingResult.error) throw existingResult.error;
+      remoteStoreExists = !!existingResult.data;
+    }
+    const savedStores = J.getStores();
+    const remainingStores = savedStores.filter(function (item) {
+      return item.id !== store.id || item.ownerId !== user.id;
+    });
+    if (!J.write(K.stores, remainingStores)) throw new Error("This browser could not prepare the store list for deletion.");
+    await J.flush();
+    try {
+      if (supabase && remoteStoreExists) {
+        const result = await supabase.from("jovan_public_stores")
+          .delete()
+          .eq("store_id", store.id)
+          .eq("owner_id", user.id)
+          .select("store_id");
+        if (result.error) throw result.error;
+        if (!Array.isArray(result.data) || !result.data.some(function (item) { return item.store_id === store.id; })) {
+          throw new Error("Supabase did not delete the store. Run SUPABASE_STORE_DELETE.sql in Supabase SQL Editor to enable owner-only deletion.");
+        }
+      }
+    } catch (error) {
+      if (!J.write(K.stores, savedStores)) {
+        throw new Error(error.message + " The previous browser copy could not be restored.");
+      }
+      await J.flush();
+      throw error;
+    }
+    const broadcasts = J.read(K.broadcasts, []);
+    if (Array.isArray(broadcasts)) {
+      const remainingBroadcasts = broadcasts.filter(function (item) {
+        return item.storeId !== store.id || item.ownerId !== user.id;
+      });
+      if (!J.write(K.broadcasts, remainingBroadcasts)) J.toast("The store was deleted, but some old broadcasts could not be removed.", true);
+    }
+    sharedStoreCache = sharedStoreCache.filter(function (item) { return item.id !== store.id; });
+    document.dispatchEvent(new CustomEvent("jovan:stores"));
+    await J.flush();
+    J.toast("Your store has been deleted. Past orders and inquiries were kept.");
+    renderDashboardPanel("overview");
+  }
   async function saveStore(store, changes, message, view) {
     const updatedAt = new Date().toISOString();
     const stores = J.getStores().map(function (item) {
@@ -685,7 +772,9 @@
         : item;
     });
     if (!J.write(K.stores, stores)) return;
+    await J.flush();
     const updatedStore = stores.find(function (item) { return item.id === store.id && item.ownerId === store.ownerId; });
+    if (!updatedStore) { J.toast("Your store could not be found while saving.", true); return; }
     try { await publishSharedStore(updatedStore); }
     catch (error) {
       console.error("Could not sync the vendor store:", error.message);

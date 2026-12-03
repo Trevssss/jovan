@@ -73,6 +73,9 @@
       const digits = String(value || "").replace(/\D/g, "");
       return digits.indexOf("234") === 0 ? "0" + digits.slice(3) : digits;
     }
+    function phoneLoginDisabled(error) {
+      return !!error && /phone logins? (?:are )?disabled/i.test(String(error.message || ""));
+    }
     function supabasePhone(value) {
       const input = String(value || "").trim();
       const digits = input.replace(/\D/g, "");
@@ -265,16 +268,30 @@
       loginButton.disabled = true;
       try {
         const supabase = await getSupabaseClient();
-        const credentials = isEmail ? { email: email, password: password } : { phone: phone, password: password };
-        const result = await supabase.auth.signInWithPassword(credentials);
+        const storedUsers = J.read(J.KEYS.users, []);
+        const localUsers = Array.isArray(storedUsers) ? storedUsers : [];
+        let result = await supabase.auth.signInWithPassword(
+          isEmail ? { email: email, password: password } : { phone: phone, password: password }
+        );
+        if (result.error && !isEmail && phoneLoginDisabled(result.error)) {
+          const localPhoneAccount = localUsers.find(function (candidate) {
+            return matchesIdentifier(candidate, identifier) && candidate.email;
+          });
+          if (!localPhoneAccount) {
+            message.textContent = "Phone sign-in is disabled in this Supabase project. Use your account email, or enable phone authentication in Supabase for phone login.";
+            return;
+          }
+          result = await supabase.auth.signInWithPassword({
+            email: normalizeEmail(localPhoneAccount.email),
+            password: password
+          });
+        }
         if (result.error) {
           console.error("Supabase login error:", result.error.message);
           if (result.error.code === "email_not_confirmed") {
             message.textContent = "Supabase is still requiring email confirmation. Turn off Confirm email in Supabase Authentication settings, then log in again.";
             return;
           }
-          const storedUsers = J.read(J.KEYS.users, []);
-          const localUsers = Array.isArray(storedUsers) ? storedUsers : [];
           const localAccount = localUsers.find(function (candidate) {
             return matchesIdentifier(candidate, identifier) && candidate.password === password;
           });
