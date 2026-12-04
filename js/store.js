@@ -2,6 +2,7 @@
   "use strict";
   const J = window.Jovan, K = J.KEYS;
   let sharedStoreCache = [];
+  let sharedStoreLoad = Promise.resolve();
   function publicStores() {
     const stores = new Map();
     J.getStores().forEach(function (store) { stores.set(store.id, store); });
@@ -145,6 +146,7 @@
       }
     }
   }
+  J.whenStoresReady = function () { return sharedStoreLoad; };
   function safeThemeColor(color) { return /^#[0-9a-f]{6}$/i.test(color || "") ? color : "#b66a3d"; }
   function safeImageUrl(value) {
     const source = String(value || "").trim();
@@ -300,6 +302,20 @@
   function hasCustomerAccess(user) {
     return user && (user.role === "customer" || user.hasCustomerAccess === true);
   }
+  function aiStorefrontMarkup(store) {
+    const design = store.siteDesign;
+    if (design && typeof design === "object") {
+      const sections = Array.isArray(design.sections) ? design.sections.slice(0, 3) : [];
+      const cards = sections.map(function (item, index) {
+        const section = item && typeof item === "object" ? item : {};
+        return '<article><span>0' + (index + 1) + '</span><h4>' + J.escapeHtml(section.title || "Discover") + '</h4><p>' + J.escapeHtml(section.description || "") + '</p></article>';
+      }).join("");
+      return '<section class="store-detail-section public-ai-storefront" style="--storefront-accent:' + safeThemeColor(design.theme) + '"><div class="public-ai-storefront-heading"><span class="eyebrow">' + J.escapeHtml(design.tagline || "Made with intention") + '</span><h3>' + J.escapeHtml(design.title || store.siteTitle || store.name) + '</h3><p>' + J.escapeHtml(design.description || store.siteDescription || "") + '</p></div><div class="public-ai-storefront-grid">' + cards + '</div></section>';
+    }
+    return typeof store.siteConcept === "string" && store.siteConcept
+      ? '<section class="store-detail-section ai-storefront-section"><h3>' + J.escapeHtml(store.siteTitle || "AI-built storefront") + '</h3><iframe class="public-storefront-frame" title="' + J.escapeHtml(store.siteTitle || store.name + " storefront") + '" sandbox="" loading="lazy" srcdoc="' + J.escapeHtml(store.siteConcept) + '"></iframe></section>'
+      : "";
+  }
   function storeDetailMarkup(store) {
     const products = store.products || [];
     const portfolio = store.portfolio || [];
@@ -321,7 +337,7 @@
     const bannerMarkup = banner ? '<img class="store-detail-banner" src="' + J.escapeHtml(banner) + '" alt="">' : "";
     const logoMarkup = logo ? '<img class="store-detail-logo" src="' + J.escapeHtml(logo) + '" alt="' + J.escapeHtml(store.name) + ' logo">' : "";
     const broadcastMarkup = broadcasts.length ? '<section class="store-detail-section"><h3>Latest from the store</h3>' + broadcasts.slice(0, 5).map(function (item) { return '<article class="store-broadcast"><strong>' + J.escapeHtml(item.title) + '</strong><p>' + J.escapeHtml(item.message) + '</p></article>'; }).join("") + '</section>' : "";
-    return '<div class="store-detail-hero" style="--store-tone:' + safeThemeColor(store.theme) + '">' + bannerMarkup + '<div class="store-detail-hero-copy">' + logoMarkup + '<span class="eyebrow">' + J.escapeHtml(store.category || "Independent store") + ' · JOVAN VENDOR</span><h2>' + J.escapeHtml(store.name) + '</h2></div></div><div class="store-detail-content"><div class="store-detail-intro"><p>' + J.escapeHtml(store.description || "A new independent business on JOVAN.") + '</p><div class="store-detail-actions"><button class="button button-dark" data-follow="' + J.escapeHtml(store.id) + '">♡ Follow store</button>' + contact + '</div></div><section class="store-detail-section"><h3>What they make &amp; sell</h3>' + productRows + '</section>' + (portfolioRows ? '<section class="store-detail-section"><h3>Selected work</h3><div class="store-portfolio-grid">' + portfolioRows + '</div></section>' : "") + broadcastMarkup + (store.policies ? '<section class="store-detail-section"><h3>Good to know</h3><div class="store-policy">' + J.escapeHtml(store.policies) + '</div></section>' : "") + '</div>';
+    return '<div class="store-detail-hero" style="--store-tone:' + safeThemeColor(store.theme) + '">' + bannerMarkup + '<div class="store-detail-hero-copy">' + logoMarkup + '<span class="eyebrow">' + J.escapeHtml(store.category || "Independent store") + ' · JOVAN VENDOR</span><h2>' + J.escapeHtml(store.name) + '</h2></div></div><div class="store-detail-content"><div class="store-detail-intro"><p>' + J.escapeHtml(store.description || "A new independent business on JOVAN.") + '</p><div class="store-detail-actions"><button class="button button-dark" data-follow="' + J.escapeHtml(store.id) + '">♡ Follow store</button>' + contact + '</div></div>' + aiStorefrontMarkup(store) + '<section class="store-detail-section"><h3>What they make &amp; sell</h3>' + productRows + '</section>' + (portfolioRows ? '<section class="store-detail-section"><h3>Selected work</h3><div class="store-portfolio-grid">' + portfolioRows + '</div></section>' : "") + broadcastMarkup + (store.policies ? '<section class="store-detail-section"><h3>Good to know</h3><div class="store-policy">' + J.escapeHtml(store.policies) + '</div></section>' : "") + '</div>';
   }
   function storePreviewMarkup(store) {
     const products = (store.products || []).slice(0, 3);
@@ -547,15 +563,51 @@
     const tabs = vendor ? [["overview","Overview"],["store","Store builder"],["catalog","Products & services"],["portfolio","Portfolio"],["orders","Orders"],["inquiries","Inquiries"],["broadcasts","Broadcasts"],["wishlist","Wishlist"]] : [["overview","Overview"],["orders","My orders"],["wishlist","Wishlist"],["profile","My profile"],["following","Following"]];
     if (vendor && user.hasCustomerAccess) tabs.push(["my-orders","My purchases"],["profile","My profile"],["following","Following"]);
     const tabsRoot = document.getElementById("dashboard-tabs");
-    tabsRoot.innerHTML = tabs.map(function (tab, index) { return '<button class="dash-tab' + (index === 0 ? " active" : "") + '" data-dash="' + tab[0] + '">' + tab[1] + "</button>"; }).join("");
-    tabsRoot.querySelectorAll("[data-dash]").forEach(function (button) { button.addEventListener("click", function () { tabsRoot.querySelectorAll(".dash-tab").forEach(function (item) { item.classList.remove("active"); }); button.classList.add("active"); renderDashboardPanel(button.dataset.dash); }); });
+    tabsRoot.setAttribute("role", "tablist");
+    tabsRoot.setAttribute("aria-label", vendor ? "Vendor dashboard sections" : "Customer dashboard sections");
+    tabsRoot.innerHTML = tabs.map(function (tab, index) {
+      return '<button class="dash-tab' + (index === 0 ? " active" : "") + '" id="dashboard-tab-' + tab[0] + '" role="tab" aria-controls="dashboard-content" aria-selected="' + (index === 0) + '" tabindex="' + (index === 0 ? "0" : "-1") + '" data-dash="' + tab[0] + '">' + tab[1] + "</button>";
+    }).join("");
+    const dashboardContent = document.getElementById("dashboard-content");
+    dashboardContent.setAttribute("role", "tabpanel");
+    dashboardContent.setAttribute("aria-live", "polite");
+    function activateTab(tabName, updateHistory) {
+      const activeTab = tabsRoot.querySelector('[data-dash="' + tabName + '"]');
+      if (!activeTab) return;
+      tabsRoot.querySelectorAll(".dash-tab").forEach(function (button) {
+        const selected = button === activeTab;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-selected", String(selected));
+        button.setAttribute("tabindex", selected ? "0" : "-1");
+      });
+      dashboardContent.setAttribute("aria-labelledby", activeTab.id);
+      renderDashboardPanel(tabName);
+      if (updateHistory) {
+        const nextUrl = new URL(location.href);
+        nextUrl.searchParams.set("tab", tabName);
+        history.pushState({ dashboardTab: tabName }, "", nextUrl.pathname + nextUrl.search + nextUrl.hash);
+      }
+    }
+    tabsRoot.querySelectorAll("[data-dash]").forEach(function (button) {
+      button.addEventListener("click", function () { activateTab(button.dataset.dash, true); });
+    });
+    tabsRoot.addEventListener("keydown", function (event) {
+      if (["ArrowRight", "ArrowLeft", "Home", "End"].indexOf(event.key) < 0) return;
+      const tabButtons = Array.from(tabsRoot.querySelectorAll("[role='tab']"));
+      const currentIndex = tabButtons.indexOf(document.activeElement);
+      if (currentIndex < 0) return;
+      event.preventDefault();
+      const nextIndex = event.key === "Home" ? 0
+        : event.key === "End" ? tabButtons.length - 1
+        : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + tabButtons.length) % tabButtons.length;
+      tabButtons[nextIndex].focus();
+      tabButtons[nextIndex].click();
+    });
+    window.addEventListener("popstate", function () {
+      activateTab(new URLSearchParams(location.search).get("tab") || "overview", false);
+    });
     const initialTab = new URLSearchParams(location.search).get("tab");
-    const initialButton = initialTab && tabsRoot.querySelector('[data-dash="' + initialTab + '"]');
-    if (initialButton && initialTab !== "overview") {
-      initialButton.classList.add("active");
-      tabsRoot.querySelector('[data-dash="overview"]').classList.remove("active");
-      renderDashboardPanel(initialTab);
-    } else renderDashboardPanel("overview");
+    activateTab(initialTab && tabsRoot.querySelector('[data-dash="' + initialTab + '"]') ? initialTab : "overview", false);
   }
   function renderVendorSetup(user) {
     const tabs = document.getElementById("dashboard-tabs");
@@ -638,11 +690,70 @@
       const listingCount = (store.products || []).length + (store.portfolio || []).length;
       const broadcastCount = J.read(K.broadcasts, []).filter(function (item) { return item.ownerId === user.id; }).length;
       root.innerHTML = '<section class="vendor-store-spotlight" style="--store-tone:' + safeThemeColor(store.theme) + '"><div class="spotlight-copy"><span class="spotlight-kicker"><i></i> YOUR STORE IS LIVE ON JOVAN</span><h2>' + J.escapeHtml(store.name) + '</h2><p>' + J.escapeHtml(store.description || "Your public storefront is ready for its next chapter.") + '</p><div class="spotlight-actions"><a class="button button-light" href="store.html?store=' + encodeURIComponent(store.id) + '">Visit public store <span>↗</span></a><button type="button" class="button button-outline" data-switch="store">Edit storefront</button></div></div><span class="spotlight-sigil" aria-hidden="true">✳</span></section><div class="dashboard-stat-grid"><article class="dashboard-stat"><span>PRODUCTS &amp; WORK</span><strong>' + listingCount + '</strong><small>Published in your store</small></article><article class="dashboard-stat"><span>PRIVATE ORDERS</span><strong>' + orders.length + '</strong><small>' + pending + ' waiting for your attention</small></article><article class="dashboard-stat"><span>LIVE UPDATES</span><strong>' + broadcastCount + '</strong><small>Broadcasts shared with followers</small></article></div><section class="dashboard-quick-section"><div class="panel-title-row"><div><span class="eyebrow">KEEP YOUR MOMENTUM</span><h2>Your next move</h2><p>Jump straight into the work that grows your store.</p></div></div><div class="dashboard-quick-grid"><button type="button" class="dashboard-quick-card" data-switch="catalog"><span class="quick-card-icon">＋</span><strong>Add a product or service</strong><small>Keep your storefront fresh and shoppable.</small><b>Open your catalog ↗</b></button><button type="button" class="dashboard-quick-card" data-switch="broadcasts"><span class="quick-card-icon">✳</span><strong>Tell your story</strong><small>Share a new arrival, offer, or business update.</small><b>Publish a broadcast ↗</b></button><button type="button" class="dashboard-quick-card" data-switch="orders"><span class="quick-card-icon">↗</span><strong>Manage customer orders</strong><small>Review private order details and update progress.</small><b>Open your inbox ↗</b></button></div></section>';
+      const aiStorefrontAction = document.createElement("button");
+      aiStorefrontAction.type = "button";
+      aiStorefrontAction.className = "dashboard-quick-card";
+      aiStorefrontAction.dataset.switch = "store";
+      aiStorefrontAction.innerHTML = '<span class="quick-card-icon">✳</span><strong>' + (store.siteDesign || store.siteConcept ? "Edit your AI storefront" : "Set up an AI storefront") + '</strong><small>Update its title and content from your store builder.</small><b>Open storefront editor ↗</b>';
+      root.querySelector(".dashboard-quick-grid").appendChild(aiStorefrontAction);
       bindDashboardSwitches(root);
     } else if (view === "store") {
       const artworkMode = store.artworkMode || (store.bannerImage || store.logoImage ? "custom" : "default");
       root.innerHTML = '<div class="panel-title-row"><div><h2>Store builder</h2><p>Make your storefront feel like the business behind it.</p></div></div><form id="store-form" class="dashboard-form"><div class="form-grid"><label>Store name<input name="name" required value="' + J.escapeHtml(store.name) + '"></label><label>Category<select name="category">' + ["Fashion","Food & Pastries","Tech","Graphic/Web Design","Beauty","Home & Living","Other"].map(function (item) { return '<option' + (item === store.category ? " selected" : "") + '>' + item + "</option>"; }).join("") + '</select></label><label>Brand color<input name="theme" type="color" value="' + J.escapeHtml(store.theme || "#b66a3d") + '"></label><label>Contact link (WhatsApp or website)<input name="contact" value="' + J.escapeHtml(store.contact || "") + '" placeholder="https://wa.me/234…"></label></div><label>Store description<textarea name="description" rows="3">' + J.escapeHtml(store.description || "") + '</textarea></label><label>Store policies<textarea name="policies" rows="2" placeholder="Delivery, returns, and custom order details">' + J.escapeHtml(store.policies || "") + '</textarea></label><section class="store-artwork-editor"><div><h3>Store artwork</h3><p class="form-hint">Use the JOVAN default artwork or make the storefront yours with a cover and logo.</p></div><label>Artwork style<select name="artworkMode"><option value="default"' + (artworkMode === "default" ? " selected" : "") + '>JOVAN default artwork</option><option value="custom"' + (artworkMode === "custom" ? " selected" : "") + '>Use my own images</option></select></label><div id="store-image-fields"' + (artworkMode === "custom" ? "" : ' class="hidden"') + '><div class="form-grid">      <label>Store cover image<input type="file" name="bannerImage" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG, or WebP. Images are resized before saving.</small>' + filePreviewMarkup("store-banner-preview", store.bannerImage, "Store cover preview") + '</label><label>Store logo (optional)<input type="file" name="logoImage" accept="image/png,image/jpeg,image/webp"><small>Square images work best.</small>' + filePreviewMarkup("store-logo-preview", store.logoImage, "Store logo preview") + '</label></div></div></section><button class="button button-primary">Save store updates <span>↗</span></button></form><div class="dashboard-subpanel"><h3>Store privacy</h3><p class="form-hint">Your store profile is public. Sales, customer details, and this order inbox remain private to your account.</p></div><div class="dashboard-subpanel store-delete-panel"><h3>Delete store</h3><p class="form-hint">This removes your public storefront and payment details. Past orders and inquiries are retained.</p><button type="button" class="button button-outline" id="delete-store-button">Delete my store</button></div>';
       const storeForm = document.getElementById("store-form");
+      const currentDesign = store.siteDesign && typeof store.siteDesign === "object" ? store.siteDesign : null;
+      const currentSections = currentDesign && Array.isArray(currentDesign.sections) ? currentDesign.sections : [];
+      const defaultSections = [
+        { title: "Our story", description: "" },
+        { title: "Signature work", description: "" },
+        { title: "Get in touch", description: "" },
+      ];
+      const sectionEditorMarkup = [0, 1, 2].map(function (index) {
+        const section = currentSections[index] && typeof currentSections[index] === "object" ? currentSections[index] : defaultSections[index];
+        return '<fieldset class="ai-section-editor"><legend>Section ' + (index + 1) + '</legend><label>Heading<input name="sectionTitle' + index + '" maxlength="50" required value="' + J.escapeHtml(section.title || "") + '"></label><label>Text<textarea name="sectionDescription' + index + '" rows="2" maxlength="160">' + J.escapeHtml(section.description || "") + '</textarea></label></fieldset>';
+      }).join("");
+      const aiStoreEditor = document.createElement("section");
+      aiStoreEditor.className = "dashboard-subpanel ai-store-editor";
+      if (currentDesign) {
+        aiStoreEditor.innerHTML = '<div class="panel-title-row"><div><h3>Edit your AI storefront</h3><p>These fields control the AI-designed section shown on your public store. Your regular store details, catalog, and portfolio remain editable above and in their dashboard tabs.</p></div><a class="store-link" href="ai-studio.html">Refine with AI ↗</a></div><form id="ai-store-edit-form" class="dashboard-form"><div class="form-grid"><label>Page title<input name="title" maxlength="70" required value="' + J.escapeHtml(currentDesign.title || store.siteTitle || store.name) + '"></label><label>Tagline<input name="tagline" maxlength="100" required value="' + J.escapeHtml(currentDesign.tagline || store.siteTagline || "") + '"></label><label>Accent color<input name="theme" type="color" value="' + J.escapeHtml(safeThemeColor(currentDesign.theme)) + '"></label></div><label>Page description<textarea name="description" rows="3" maxlength="500">' + J.escapeHtml(currentDesign.description || store.siteDescription || "") + '</textarea></label>' + sectionEditorMarkup + '<button class="button button-primary" type="submit">Save AI storefront edits <span>↗</span></button></form>';
+        root.insertBefore(aiStoreEditor, storeForm.nextSibling);
+        const aiStoreForm = aiStoreEditor.querySelector("#ai-store-edit-form");
+        aiStoreForm.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          const data = new FormData(aiStoreForm);
+          const design = {
+            title: String(data.get("title")).trim(),
+            tagline: String(data.get("tagline")).trim(),
+            description: String(data.get("description")).trim(),
+            theme: safeThemeColor(String(data.get("theme"))),
+            sections: [0, 1, 2].map(function (index) {
+              return {
+                title: String(data.get("sectionTitle" + index)).trim(),
+                description: String(data.get("sectionDescription" + index)).trim(),
+              };
+            }),
+          };
+          const submit = aiStoreForm.querySelector('button[type="submit"]');
+          submit.disabled = true;
+          try {
+            await saveStore(store, {
+              siteDesign: design,
+              siteTitle: design.title,
+              siteTagline: design.tagline,
+              siteDescription: design.description,
+              siteUpdatedAt: new Date().toISOString(),
+            }, "AI storefront edits saved.", "store");
+          } catch (error) {
+            console.error("Could not save AI storefront edits:", error);
+            J.toast("Could not save AI storefront edits: " + error.message, true);
+          } finally {
+            submit.disabled = false;
+          }
+        });
+      } else {
+        aiStoreEditor.innerHTML = '<h3>AI storefront</h3><p class="form-hint">' + (store.siteConcept ? "This storefront was created with an earlier AI Studio version. Open AI Studio to revise and publish it again, or use the store profile, catalog, and portfolio controls here." : "Create a custom storefront draft from a prompt, then edit its generated content here.") + '</p><a class="button button-outline" href="ai-studio.html">' + (store.siteConcept ? "Edit in AI Studio" : "Build with AI") + ' <span>↗</span></a>';
+        root.insertBefore(aiStoreEditor, storeForm.nextSibling);
+      }
       document.getElementById("delete-store-button").addEventListener("click", async function (event) {
         const button = event.currentTarget;
         button.disabled = true;
@@ -807,20 +918,29 @@
         ? Object.assign({}, item, changes, { published: true, updatedAt: updatedAt })
         : item;
     });
-    if (!J.write(K.stores, stores)) return;
+    if (!J.write(K.stores, stores)) return false;
     await J.flush();
     const updatedStore = stores.find(function (item) { return item.id === store.id && item.ownerId === store.ownerId; });
-    if (!updatedStore) { J.toast("Your store could not be found while saving.", true); return; }
+    if (!updatedStore) { J.toast("Your store could not be found while saving.", true); return false; }
     try { await publishSharedStore(updatedStore); }
     catch (error) {
       console.error("Could not sync the vendor store:", error.message);
       J.toast("Store changes were saved in this browser, but Supabase sync needs attention: " + error.message, true);
       renderDashboardPanel(view || "catalog");
-      return;
+      return false;
     }
     J.toast(message);
     renderDashboardPanel(view || "catalog");
+    return true;
   }
+  J.updateOwnedStore = async function (changes, message, view) {
+    await J.whenReady();
+    const user = J.currentUser();
+    if (!user || user.role !== "vendor") throw new Error("Sign in with a vendor account to edit this storefront.");
+    const store = J.getStores().find(function (item) { return item.ownerId === user.id; });
+    if (!store) throw new Error("Create your vendor store before publishing a storefront.");
+    return saveStore(store, changes, message, view || "store");
+  };
   function orderMarkup(order) {
     return '<div class="order-row"><span><strong>' + J.escapeHtml(order.itemName) + '</strong><small>' + new Date(order.createdAt).toLocaleDateString() + ' · ' + J.formatMoney(order.total, order.currency) + '</small></span><span><strong>' + J.escapeHtml(order.customerName) + '</strong><small>' + J.escapeHtml(order.customerPhone) + ' · ' + J.escapeHtml(order.delivery) + '</small></span><span><span class="status-chip' + (order.status === "Completed" ? " completed" : "") + '">' + J.escapeHtml(order.paymentStatus) + '</span></span><select data-order-status="' + J.escapeHtml(order.id) + '" aria-label="Update order status">' + ["Pending","Processing","Shipped/Ready","Completed"].map(function (status) { return '<option' + (order.status === status ? " selected" : "") + '>' + status + "</option>"; }).join("") + "</select></div>";
   }
@@ -886,7 +1006,10 @@
   }
   document.addEventListener("DOMContentLoaded", function () {
     J.whenReady().then(async function () {
-      try { await loadSharedStores(); }
+      try {
+        sharedStoreLoad = loadSharedStores();
+        await sharedStoreLoad;
+      }
       catch (error) {
         console.error("Could not load or synchronize public stores:", error.message);
         J.toast("Shared stores could not sync from Supabase. Check the public-store table and access policies.", true);

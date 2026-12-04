@@ -177,7 +177,33 @@
       if (!user || !user.id) location.replace("how-it-works.html");
     });
   }
-  function initMobileNav() { document.querySelectorAll(".menu-toggle").forEach(function (button) { button.addEventListener("click", function () { const nav = document.querySelector(".main-nav"); if (!nav) return; const open = nav.classList.toggle("open"); button.setAttribute("aria-expanded", String(open)); }); }); }
+  function initMobileNav() {
+    const nav = document.querySelector(".main-nav");
+    if (!nav) return;
+    nav.id = nav.id || "main-navigation";
+    nav.setAttribute("aria-label", "Primary navigation");
+    document.querySelectorAll(".menu-toggle").forEach(function (button) {
+      button.setAttribute("aria-controls", nav.id);
+      button.addEventListener("click", function () {
+        const open = nav.classList.toggle("open");
+        button.setAttribute("aria-expanded", String(open));
+      });
+      nav.querySelectorAll("a").forEach(function (link) {
+        link.addEventListener("click", function () {
+          nav.classList.remove("open");
+          button.setAttribute("aria-expanded", "false");
+        });
+      });
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !nav.classList.contains("open")) return;
+      nav.classList.remove("open");
+      document.querySelectorAll(".menu-toggle").forEach(function (button) {
+        button.setAttribute("aria-expanded", "false");
+        button.focus();
+      });
+    });
+  }
   function initPointerEffects() {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     const glow = document.createElement("div");
