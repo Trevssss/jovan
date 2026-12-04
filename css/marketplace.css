@@ -368,14 +368,22 @@
 }
 
 .home-store-card:after {
-  content: "✳";
+ content: "✳︎";
   position: absolute;
+ z-index: 0;
   right: 7px;
   bottom: -36px;
   color: rgba(157, 90, 50, .1);
   font-size: 115px;
+ font-variant-emoji: text;
   line-height: 1;
+ pointer-events: none;
   transition: transform .3s ease;
+}
+
+.home-store-card > * {
+ position: relative;
+ z-index: 1;
 }
 
 .home-store-card:hover {
