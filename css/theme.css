@@ -156,100 +156,6 @@ body,
   color: #7b2c26;
 }
 
-.payment-dialog {
-  width: min(480px, calc(100vw - 28px));
-  max-height: min(88vh, 760px);
-  overflow: auto;
-  padding: clamp(22px, 5vw, 34px);
-  border: 1px solid var(--line);
-  background: var(--white);
-  color: var(--ink);
-  box-shadow: 0 24px 80px rgba(39, 27, 22, .32);
-}
-
-.payment-dialog::backdrop {
-  background: rgba(32, 21, 15, .68);
-  backdrop-filter: blur(4px);
-}
-
-.payment-dialog-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.payment-dialog-close {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line);
-  background: transparent;
-  font-size: 22px;
-  cursor: pointer;
-}
-
-.payment-dialog h2 {
-  margin: 15px 0 6px;
-  font: 700 22px var(--display);
-}
-
-.payment-dialog-intro,
-.payment-dialog-note {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.payment-copy-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.payment-copy-row span {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.payment-copy-row small {
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.payment-copy-row strong {
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-
-.payment-copy-row .button {
-  flex: 0 0 auto;
-  padding: 9px 11px;
-  font-size: 10px;
-}
-
-.payment-account-number {
-  letter-spacing: .06em;
-}
-
-.payment-reference {
-  margin: 15px 0;
-  font-size: 11px;
-}
-
-.payment-dialog-note {
-  padding: 11px 13px;
-  background: var(--paper);
-  line-height: 1.6;
-}
-
-.payment-dialog-done {
-  width: 100%;
-  justify-content: center;
-  margin-top: 7px;
-}
-
 .intro-section h2 em,
 .section-heading h2 em,
 .dashboard-welcome h1 em,
@@ -1591,4 +1497,35 @@ body,
   .ai-section-editor {
     grid-template-columns: 1fr;
   }
+}
+
+.studio-vendor-context {
+  margin: 18px 0;
+  padding: 18px 20px;
+  border: 1px solid #e6d8c6;
+  border-radius: 12px;
+  background: #fffaf2;
+  color: #382720;
+}
+
+.studio-vendor-context h3 {
+  margin: 0 0 6px;
+  font: 700 14px var(--display);
+}
+
+.studio-vendor-context p {
+  margin: 0;
+  color: #806b56;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.studio-vendor-context .store-link {
+  display: inline-block;
+  margin-top: 10px;
+}
+
+.studio-vendor-context .payment-note {
+  margin-top: 8px;
+  font-style: italic;
 }

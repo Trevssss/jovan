@@ -383,44 +383,6 @@
     if (dialog && dialog.open) dialog.close();
     if (location.pathname.toLowerCase().endsWith("marketplace.html") && location.search) history.replaceState(null, "", "marketplace.html");
   }
-  function showPaymentInstructions(order, bankName, accountName, accountNumber) {
-    const amountToCopy = String(Number(order.total) || 0);
-    const dialog = document.createElement("dialog");
-    dialog.className = "payment-dialog";
-    dialog.setAttribute("aria-labelledby", "payment-dialog-title");
-    dialog.innerHTML =
-      '<div class="payment-dialog-heading"><span class="eyebrow">ORDER PLACED</span><button type="button" class="payment-dialog-close" aria-label="Close payment details">×</button></div>' +
-      '<h2 id="payment-dialog-title">Transfer payment to the vendor</h2>' +
-      '<p class="payment-dialog-intro">Use the details below in your banking app. Copy the exact amount or account number to paste during the transfer.</p>' +
-      '<div class="payment-copy-row"><span><small>Amount to transfer</small><strong>' + J.escapeHtml(J.formatMoney(order.total, order.currency)) + '</strong></span><button type="button" class="button button-outline" data-copy-value="' + J.escapeHtml(amountToCopy) + '" data-copy-label="amount">Copy amount</button></div>' +
-      '<div class="payment-copy-row"><span><small>Bank</small><strong>' + J.escapeHtml(bankName) + '</strong></span></div>' +
-      '<div class="payment-copy-row"><span><small>Account name</small><strong>' + J.escapeHtml(accountName) + '</strong></span></div>' +
-      '<div class="payment-copy-row"><span><small>Account number</small><strong class="payment-account-number">' + J.escapeHtml(accountNumber) + '</strong></span><button type="button" class="button button-outline" data-copy-value="' + J.escapeHtml(accountNumber) + '" data-copy-label="account number">Copy number</button></div>' +
-      '<p class="payment-reference">Order reference: <strong>' + J.escapeHtml(order.id) + '</strong></p>' +
-      '<p class="payment-dialog-note">JOVAN does not verify bank transfers. Confirm payment directly with the vendor before they fulfill your order.</p>' +
-      '<button type="button" class="button button-primary payment-dialog-done">Done</button>';
-    dialog.querySelector(".payment-dialog-close").addEventListener("click", function () { dialog.close(); });
-    dialog.querySelector(".payment-dialog-done").addEventListener("click", function () { dialog.close(); });
-    dialog.querySelectorAll("[data-copy-value]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        const label = button.dataset.copyLabel;
-        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
-          J.toast("Clipboard access is unavailable. Select and copy the " + label + " manually.", true);
-          return;
-        }
-        navigator.clipboard.writeText(button.dataset.copyValue).then(function () {
-          J.toast("Copied the " + label + ".");
-        }).catch(function (error) {
-          console.error("Could not copy the payment " + label + ":", error);
-          J.toast("Could not copy the " + label + ". Select and copy it manually.", true);
-        });
-      });
-    });
-    dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });
-    dialog.addEventListener("close", function () { dialog.remove(); });
-    document.body.appendChild(dialog);
-    dialog.showModal();
-  }
   async function followStore(storeId) {
     const user = J.currentUser(); if (!user) { location.href = "auth.html?mode=login&next=" + encodeURIComponent("store.html?store=" + storeId); return; }
     if (!hasCustomerAccess(user)) { J.toast("Following stores is available from a customer profile.", true); return; }
@@ -444,11 +406,8 @@
     if (product.kind === "service") {
       const brief = window.prompt("Tell " + store.name + " a little about the bespoke work you have in mind:");
       if (brief === null) return;
-      const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:", user.phone || "");
-      if (customerPhone === null) return;
-      if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this inquiry.", true); return; }
       const inquiries = J.read(K.inquiries, []);
-      const inquiry = { id: "q-" + Date.now().toString(36), storeId: store.id, vendorId: store.ownerId, customerId: user.id, customerName: user.name, customerPhone: customerPhone.trim(), serviceName: product.name, brief: brief.trim(), createdAt: new Date().toISOString() };
+      const inquiry = { id: "q-" + Date.now().toString(36), storeId: store.id, vendorId: store.ownerId, customerId: user.id, customerName: user.name, customerPhone: user.phone, serviceName: product.name, brief: brief.trim(), createdAt: new Date().toISOString() };
       if (!J.write(K.inquiries, [inquiry].concat(inquiries))) return;
       J.addNotification(store.ownerId, "New bespoke inquiry", user.name + " asked about " + product.name + ".", "inquiry", { id: inquiry.id });
       await J.flush();
@@ -478,9 +437,6 @@
       J.toast("Enter a delivery location to place this order.", true);
       return;
     }
-    const customerPhone = window.prompt("Enter a phone number the vendor can reach you on:", user.phone || "");
-    if (customerPhone === null) return;
-    if (customerPhone.trim().replace(/\D/g, "").length < 7) { J.toast("Enter a valid phone number for this order.", true); return; }
     if (deliveryLocation !== String(user.delivery || "")) {
       user.delivery = deliveryLocation;
       const users = J.read(K.users, []).map(function (item) { return item.id === user.id ? Object.assign({}, item, { delivery: deliveryLocation }) : item; });
@@ -492,7 +448,7 @@
       vendorId: store.ownerId,
       customerId: user.id,
       customerName: user.name,
-      customerPhone: customerPhone.trim(),
+      customerPhone: user.phone,
       delivery: deliveryLocation,
       itemId: product.id,
       itemName: product.name,
@@ -510,7 +466,7 @@
     if (supabase) {
       const customerDetail = [
         "Name: " + user.name,
-        "Phone: " + customerPhone.trim(),
+        "Phone: " + user.phone,
         "Address: " + String(user.delivery || "")
       ].join("\n");
       const result = await supabase.from("orders").insert({
@@ -528,9 +484,17 @@
     J.addNotification(store.ownerId, "New customer order received!", user.name + " ordered " + product.name + ".", "order", { id: order.id });
     J.addNotification(user.id, "Order placed", "Your order for " + product.name + " is with " + store.name + ".", "order", { id: order.id });
     await J.flush();
-    if (document.getElementById("full-store-root")) renderFullStore(); else closeStoreDetail();
-    showPaymentInstructions(order, bankName, accountName, accountNumber);
+    window.alert(
+      "Order placed. Pay the vendor directly by bank transfer:\n\n" +
+      "Amount: " + J.formatMoney(order.total, order.currency) + "\n" +
+      "Bank: " + bankName + "\n" +
+      "Account name: " + accountName + "\n" +
+      "Account number: " + accountNumber + "\n" +
+      "Order reference: " + order.id + "\n\n" +
+      "JOVAN does not verify bank transfers. Confirm payment directly with the vendor before they fulfill your order."
+    );
     J.toast("Order placed! The vendor will be in touch.");
+    if (document.getElementById("full-store-root")) renderFullStore(); else closeStoreDetail();
   }
   function renderDashboard() {
     const content = document.getElementById("dashboard-content"); if (!content) return;
@@ -937,8 +901,27 @@
     await J.whenReady();
     const user = J.currentUser();
     if (!user || user.role !== "vendor") throw new Error("Sign in with a vendor account to edit this storefront.");
-    const store = J.getStores().find(function (item) { return item.ownerId === user.id; });
-    if (!store) throw new Error("Create your vendor store before publishing a storefront.");
+    let store = J.getStores().find(function (item) { return item.ownerId === user.id; });
+    if (!store) {
+      const design = changes.siteDesign && typeof changes.siteDesign === "object" ? changes.siteDesign : {};
+      const timestamp = new Date().toISOString();
+      store = {
+        id: user.id + "-store",
+        ownerId: user.id,
+        name: String(user.businessName || (user.name ? user.name + "'s Store" : "My JOVAN Store")).trim().slice(0, 70),
+        category: String(user.category || "Other"),
+        description: String(changes.siteDescription || design.description || "A new independent business on JOVAN.").trim().slice(0, 500),
+        theme: safeThemeColor(design.theme || "#b66a3d"),
+        products: [],
+        portfolio: [],
+        published: true,
+        createdAt: timestamp,
+      };
+      if (!J.write(K.stores, J.getStores().concat([store]))) {
+        throw new Error("Could not create your vendor storefront in this browser.");
+      }
+      await J.flush();
+    }
     return saveStore(store, changes, message, view || "store");
   };
   function orderMarkup(order) {
@@ -967,11 +950,11 @@
         root.innerHTML = '<div class="panel-title-row"><div><h2>Your orders</h2><p>Your order history is private to your account.</p></div><a class="store-link" href="marketplace.html">Explore marketplace ↗</a></div>' + (orders.length ? '<div class="dashboard-subpanel">' + orderRows + '</div>' : '<div class="empty-state"><strong>No orders yet.</strong>When you place an order, it will be tracked here. <a class="store-link" href="marketplace.html">Browse the marketplace ↗</a></div>');
       }
     } else if (view === "profile") {
-      root.innerHTML = '<div class="panel-title-row"><div><h2>Your profile</h2><p>Keep your contact and delivery preferences up to date.</p></div></div><form class="dashboard-form" id="profile-form"><div class="form-grid"><label>Full name<input name="name" required value="' + J.escapeHtml(user.name) + '"></label><label>Email<input name="email" type="email" required value="' + J.escapeHtml(user.email) + '"></label><label>Delivery location / preferences<input name="delivery" value="' + J.escapeHtml(user.delivery || "") + '"></label></div><button class="button button-primary">Save profile <span>↗</span></button></form>';
+      root.innerHTML = '<div class="panel-title-row"><div><h2>Your profile</h2><p>Keep your contact and delivery preferences up to date.</p></div></div><form class="dashboard-form" id="profile-form"><div class="form-grid"><label>Full name<input name="name" required value="' + J.escapeHtml(user.name) + '"></label><label>Email<input name="email" type="email" required value="' + J.escapeHtml(user.email) + '"></label><label>Phone<input name="phone" required value="' + J.escapeHtml(user.phone) + '"></label><label>Delivery location / preferences<input name="delivery" value="' + J.escapeHtml(user.delivery || "") + '"></label></div><button class="button button-primary">Save profile <span>↗</span></button></form>';
       document.getElementById("profile-form").addEventListener("submit", async function (event) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        const changes = { name: String(data.get("name")).trim(), email: String(data.get("email")).trim().toLowerCase(), delivery: String(data.get("delivery")).trim() };
+        const changes = { name: String(data.get("name")).trim(), email: String(data.get("email")).trim().toLowerCase(), phone: String(data.get("phone")).trim(), delivery: String(data.get("delivery")).trim() };
         const users = J.read(K.users, []).map(function (item) { return item.id === user.id ? Object.assign({}, item, changes) : item; });
         const updated = users.find(function (item) { return item.id === user.id; });
         if (!updated) { J.toast("Your profile could not be found.", true); return; }

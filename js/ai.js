@@ -1,52 +1,77 @@
 (function () {
   "use strict";
   const J = window.Jovan;
-  // AI requests use the server-side Supabase function; provider credentials never enter the browser.
-  const answers = [
-    { words: ["store", "setup", "set up", "create", "builder"], answer: "To set up your vendor store: 1) Create an account and choose Online Vendor. 2) Open Dashboard → Store builder to add your store name, category, description, contact link, and policies. Choose JOVAN's default artwork or upload your own cover and logo. 3) Add products, services, and portfolio projects with their own images. 4) Publish a broadcast. Your storefront appears in the marketplace, and customer orders stay private in Dashboard → Orders. With Supabase configured, signed-in vendors' stores sync across devices; if cloud sync is unavailable, changes remain in the current browser and are retried on your next visit." },
-    { words: ["search", "filter", "category", "find a store"], answer: "In Marketplace, search by store, maker, or idea and use the category menu to narrow the results. Select a store card for a quick preview, then choose Step inside to see the full store." },
-    { words: ["wishlist", "favorite", "save for later"], answer: "Save a product or portfolio piece with its heart button inside a store. Open Wishlist from the header or your dashboard to revisit saved items. You need to sign in to keep a wishlist on your account." },
-    { words: ["order", "orders", "track", "status", "delivery"], answer: "Customers can see their orders and current status in Dashboard → My orders. Vendors can update an order from their private Dashboard → Orders inbox; the customer receives an in-app notification whenever its status changes. For delivery arrangements, vendors can contact the customer using the phone number on the order." },
-    { words: ["broadcast", "promotion", "announce", "update"], answer: "Vendors can publish an update from Dashboard → Broadcasts. Add a title, choose an update type, write a short message, and publish. It appears in the marketplace feed, and customers following your store receive a notification." },
-    { words: ["product", "service", "restock", "listing", "remove"], answer: "Vendors can add products or bespoke services in Dashboard → Products & services. Use Edit / restock to change a listing or its stock, and Remove to take it out of the store. Customers can order products or request a quote for services." },
-    { words: ["custom", "bespoke", "portfolio", "quote", "design"], answer: "Add a bespoke service from Dashboard → Products & services. Add case studies from Dashboard → Portfolio and upload a separate image for each project (or provide an image URL). Customers can preview your store, choose Step inside, and request a quote from the full storefront. Uploaded images are saved in this browser." },
-    { words: ["notification", "bell", "alert"], answer: "The bell in the header opens your JOVAN notifications. Customers receive order and followed-store updates; vendors receive order and inquiry notices. Notifications are tied to the account currently signed in." },
-    { words: ["payment", "paystack", "checkout", "pay"], answer: "After you place an order, JOVAN shows the vendor’s bank and account details, with buttons to copy the exact amount and account number into your banking app. Transfer directly to the vendor and confirm payment with them; JOVAN does not verify bank transfers or collect the money." },
-    { words: ["customer", "shop", "buy", "follow", "browse"], answer: "Choose Customer when you sign up, then browse the marketplace. Select a store card for a quick preview and choose Step inside to see the full storefront. You must log in or create a customer account before placing an order or requesting a bespoke quote. Follow stores for updates and track purchases in Dashboard → My orders." },
-    { words: ["vendor", "account", "role"], answer: "Choose Online Vendor at sign-up to create a public store and manage products, orders, inquiries, and broadcasts. An existing customer can use Become a Vendor to add vendor access to that account." },
-    { words: ["login", "password", "account", "security"], answer: "Use the email address and password you registered with. JOVAN uses Supabase for online accounts and shared stores when cloud sync is configured; browser-only data stays on this device. Do not use this prototype to store sensitive production customer data." }
-  ];
-  function getPageKey() {
-    const page = location.pathname.split("/").pop().toLowerCase();
-    if (page === "index.html" || !page) return "home";
-    if (page === "how-it-works.html") return "guide";
-    if (page === "marketplace.html") return "marketplace";
-    if (page === "store.html") return "store";
-    if (page === "dashboard.html") return "dashboard";
-    if (page === "auth.html") return "auth";
-    if (page === "ai-studio.html") return "ai-studio";
-    return "site";
-  }
   function reply(text, user) {
-    const query = text.toLowerCase();
-    if (user && user.role === "vendor" && (query.indexOf("my orders") >= 0 || query.indexOf("private") >= 0)) return "Your vendor order inbox is available in Dashboard → Orders. The app filters it by your vendor account, so you only see orders placed with your store.";
-    if ((query.indexOf("edit") >= 0 || query.indexOf("revise") >= 0) && query.indexOf("store") >= 0) return "Edit your store profile in Dashboard → Store builder. To revise an AI-built storefront, sign in as a vendor and open AI Studio; your published prompt and design load automatically, so you can change the prompt, generate a new preview, and publish the update.";
-    const match = answers.find(function (item) { return item.words.some(function (word) { return query.indexOf(word) >= 0; }); });
-    return match ? match.answer : "I can help with store setup, products and services, customer orders, broadcasts, shopping, notifications, or payment setup. Tell me which part of JOVAN you’re working on and I’ll walk you through it.";
+    const query = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    const has = function () { return Array.prototype.slice.call(arguments).some(function (word) { return query.indexOf(word) >= 0; }); };
+    if (has("create a storefront", "make a store", "generate a store", "build a website", "create a website", "make a website", "generate storefront")) {
+      return "Sign in, enter a description in AI Studio, and choose Generate storefront. The builder creates a preview from your prompt and your public vendor profile. A vendor can publish it to their store and return to edit it later.";
+    }
+    if (has("set up my store", "store setup", "start a store", "new vendor store", "create my store")) {
+      return "Create or sign in to a vendor account, then open Dashboard → Store builder. Add your store name, category, description, contact link, policies, and artwork. Add products or services and portfolio work, then publish. You can also use AI Studio to draft a storefront for the same vendor account.";
+    }
+    if (has("storefront builder", "ai store", "ai studio", "storefront", "generated website") ||
+      has("publish", "edit", "revise", "change") && has("design", "website")) {
+      return "To build a storefront, sign in, describe the business in AI Studio, and choose Generate storefront. The preview is created from your prompt and your existing public vendor profile. Vendors can publish it to their own store, then edit the prompt and design in AI Studio or update the profile, products, policies, and payment settings in Dashboard → Store builder. Publishing requires a vendor account.";
+    }
+    if (has("bank", "account number", "payment detail", "checkout", "paystack", "pay for", "payment")) {
+      return "Vendors manage bank name, account name, and account number in Dashboard → Store builder. Those details are kept out of the public storefront and shown only during checkout. Customers pay the vendor directly by bank transfer; JOVAN does not verify transfers or collect card payments.";
+    }
+    if (has("sign up", "signup", "register", "create account", "vendor account", "customer account", "become a vendor", "role")) {
+      return "Choose Customer or Online Vendor when signing up. Vendors get a public store and tools for listings, orders, inquiries, broadcasts, and portfolios. Customers can browse, follow stores, save items, place orders, and request service quotes. Sign in with the email or phone and password registered to the account.";
+    }
+    if (has("password", "log in", "login", "sign in", "locked out", "forgot")) {
+      return "Use the same email or phone number and password you registered with, and make sure you select the correct account. If sign-in still fails, contact the JOVAN site administrator for help. Never share your password with a vendor or in a chat.";
+    }
+    if (has("search", "filter", "category", "find a store", "browse", "marketplace")) {
+      return "In Marketplace, search by store, maker, or idea and use the category filter to narrow results. Select a store card for a preview, then choose Step inside to open the full store. You can follow stores and save products or portfolio pieces when signed in.";
+    }
+    if (has("wishlist", "favorite", "favourite", "save for later", "saved item")) {
+      return "Use the heart button on a product or portfolio piece to save it. Open Wishlist from the header or your dashboard to revisit saved items. Sign in so your wishlist is associated with your account.";
+    }
+    if (has("track", "my order", "order status", "delivery", "shipping", "order")) {
+      if (user && user.role === "vendor") return "Your private order inbox is in Dashboard → Orders. It contains orders for your store, and you can update an order's status there. Customers can see their own order updates in Dashboard → My orders.";
+      return "Customers can review orders and their current status in Dashboard → My orders. Vendors update order status from their private Dashboard → Orders inbox, and customers receive an in-app notification. Contact the store owner about delivery arrangements.";
+    }
+    if (has("product", "service", "listing", "restock", "catalog", "stock")) {
+      return "Vendors manage items in Dashboard → Products & services. Add a physical product or bespoke service, set its price and optional stock, or use Edit / restock and Remove on an existing listing. Customers can order products or request a quote for services.";
+    }
+    if (has("quote", "bespoke", "custom", "portfolio", "project")) {
+      return "Vendors add bespoke offers in Dashboard → Products & services and case studies in Dashboard → Portfolio. Customers can open a store and request a quote for a bespoke service. Portfolio uploads are saved with the store data in this browser.";
+    }
+    if (has("refund", "return", "cancel", "exchange")) {
+      return "JOVAN does not process or guarantee refunds, returns, or exchanges. Check the store's published policies and contact the vendor directly before placing an order; the vendor handles order and refund arrangements.";
+    }
+    if (has("broadcast", "promotion", "announcement", "announce", "update")) {
+      return "Vendors can publish an update from Dashboard → Broadcasts. Add a title and message, choose an update type, and publish. Customers following the store can receive an in-app notification.";
+    }
+    if (has("notification", "bell", "alert")) {
+      return "The bell in the header opens JOVAN notifications. Customers can receive order and followed-store updates; vendors can receive order and inquiry notices. Notifications are associated with the signed-in account.";
+    }
+    if (has("contact", "message a vendor", "reach the vendor", "support", "help")) {
+      return "Open the vendor's store page to see its public contact link and policies. For an order, quote, product, or delivery question, contact that store directly. Do not send passwords or bank login details.";
+    }
+    if (has("fee", "commission", "cost to join", "free")) {
+      return "JOVAN's current prototype does not document marketplace fees or commissions. Check with the JOVAN site administrator before relying on any fee or pricing terms.";
+    }
+    if (has("data", "privacy", "personal information", "secure")) {
+      return "Do not enter passwords, bank login details, or full card details into chat. Vendor bank transfer details are kept separate from public store information and are shown to customers only at checkout.";
+    }
+    if (has("sync", "another device", "different device", "not showing", "missing store")) {
+      return "Shared stores require Supabase to be configured and the vendor to be signed into the account that owns the store. If cloud sync is unavailable, changes may be visible only in the browser where they were made.";
+    }
+    if (has("store", "profile", "business name", "description", "policy", "logo", "banner", "artwork", "edit my")) {
+      return "Vendors can edit the store name, category, description, contact link, policies, cover, and logo in Dashboard → Store builder. The same vendor account owns its store and published AI Studio design.";
+    }
+    if (has("how does jovan work", "what is jovan", "about jovan", "what can i do")) {
+      return "JOVAN connects independent vendors with customers. Customers browse stores, save items, follow vendors, order products, and request bespoke quotes. Vendors manage a store, listings, portfolios, broadcasts, customer inquiries, and orders from their dashboard.";
+    }
+    if (has("emoji", "iphone", "mobile", "phone screen", "small screen")) {
+      return "JOVAN pages are designed to adapt to smaller screens. If text looks clipped, refresh the page and check your browser zoom or text-size setting. Storefront previews also switch to a single-column layout on narrow screens.";
+    }
+    return "I can answer questions about JOVAN accounts, the marketplace, vendor stores, products and services, orders, quotes, notifications, payment at checkout, and the storefront builder. Ask about one of those features and I’ll give you the steps.";
   }
   function appendMessage(log, text, kind) { const message = document.createElement("div"); message.className = "chat-message " + (kind === "user" ? "user-message" : "assistant-message"); message.textContent = text; log.appendChild(message); log.scrollTop = log.scrollHeight; }
-  async function askRemote(mode, input, user) {
-    const client = await J.getSupabaseClient();
-    if (!client) return null;
-    const result = await client.functions.invoke("jovan-assistant", {
-      body: { mode: mode, question: mode === "answer" ? input : undefined, prompt: mode === "storefront" ? input : undefined, role: user && user.role, page: getPageKey() },
-    });
-    if (result.error) throw result.error;
-    if (!result.data) throw new Error("The AI service returned no response.");
-    if (mode === "answer" && typeof result.data.answer === "string" && result.data.answer.trim()) return result.data.answer.trim();
-    if (mode === "storefront" && result.data.storefront && typeof result.data.storefront === "object") return result.data.storefront;
-    throw new Error("The AI service returned an unexpected response.");
-  }
   function attachChat(form, input, log) {
     if (!form || !input || !log) return;
     form.addEventListener("submit", async function (event) {
@@ -57,22 +82,39 @@
       const user = J.currentUser();
       appendMessage(log, text, "user");
       input.value = "";
-      const pending = document.createElement("div");
-      pending.className = "chat-message assistant-message";
-      pending.textContent = "Thinking…";
-      log.appendChild(pending);
-      log.scrollTop = log.scrollHeight;
-      try {
-        const answer = await askRemote("answer", text, user);
-        pending.textContent = answer || "AI is not configured for this deployment. " + reply(text, user);
-      } catch (error) {
-        console.error("Could not reach JOVAN AI:", error);
-        pending.textContent = "I couldn’t reach the full AI assistant just now. " + reply(text, user);
-      }
-      log.scrollTop = log.scrollHeight;
+      appendMessage(log, reply(text, user), "assistant");
     });
   }
   function escapeCode(text) { return String(text).replace(/[&<>"']/g, function (char) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]; }); }
+  function publicContactHref(value) {
+    try {
+      const url = new URL(String(value || ""), location.href);
+      return url.protocol === "https:" ? url.href : "";
+    } catch (_) { return ""; }
+  }
+  function vendorStorefrontDetails(store) {
+    if (!store) return "";
+    const products = Array.isArray(store.products) ? store.products : [];
+    const portfolio = Array.isArray(store.portfolio) ? store.portfolio : [];
+    const productCards = products.map(function (item) {
+      return '<article><h3>' + escapeCode(item.name || "Store item") + '</h3><p>' + escapeCode(item.kind === "service" ? "Bespoke service" : "Product") + ' · ' + escapeCode(J.formatMoney(item.price, item.currency)) + '</p></article>';
+    }).join("");
+    const portfolioCards = portfolio.map(function (item) {
+      return '<article><h3>' + escapeCode(item.title || "Selected work") + '</h3><p>' + escapeCode(item.description || "") + '</p></article>';
+    }).join("");
+    const contactHref = publicContactHref(store.contact);
+    const contact = contactHref
+      ? '<a class="button" href="' + escapeCode(contactHref) + '" target="_blank" rel="noopener noreferrer">Contact ' + escapeCode(store.name) + ' ↗</a>'
+      : "";
+    const policies = store.policies
+      ? '<section><h2>Store policies</h2><p>' + escapeCode(store.policies) + '</p></section>'
+      : "";
+    return '<section class="vendor-profile"><span class="kicker">' + escapeCode(store.category || "Independent store") + ' · JOVAN VENDOR</span><h2>' + escapeCode(store.name || "Independent store") + '</h2>' +
+      (store.description ? '<p>' + escapeCode(store.description) + '</p>' : "") +
+      (productCards ? '<section><h2>Products &amp; services</h2><div class="cards">' + productCards + '</div></section>' : "") +
+      (portfolioCards ? '<section><h2>Selected work</h2><div class="cards">' + portfolioCards + '</div></section>' : "") +
+      policies + contact + '<p class="payment-note">Bank transfer details are provided securely at checkout.</p></section>';
+  }
   function generateSite(prompt) {
     const clean = prompt.trim(); if (!clean) { J.toast("Describe the business or storefront you want to create.", true); return null; }
     const theme = /cake|food|pastry|bakery/i.test(clean) ? ["#805b43","#f3e8d8","A little something lovely"] : /tech|digital|software/i.test(clean) ? ["#55412e","#eee4d3","Thoughtfully made for modern life"] : ["#9b4e2c","#f1e7d8","Made with intention"];
@@ -80,7 +122,7 @@
     const html = '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeCode(title) + '</title><style>\n*{box-sizing:border-box}body{margin:0;background:' + theme[1] + ';color:#202b3b;font:16px Arial,sans-serif}.bar{padding:18px 8%;display:flex;justify-content:space-between;border-bottom:1px solid #ddd6}main{max-width:900px;margin:10vh auto;padding:24px}small{color:' + theme[0] + ';letter-spacing:.18em;text-transform:uppercase}h1{font:normal clamp(38px,7vw,72px)/1.05 Georgia,serif;max-width:750px;margin:20px 0}p{color:#687382;max-width:550px;line-height:1.7}.button{display:inline-block;margin-top:18px;background:' + theme[0] + ';color:white;padding:13px 19px;border:0;text-decoration:none;cursor:pointer}.inquiry{display:flex;gap:8px;max-width:500px;margin:25px 0}.inquiry input{flex:1;min-width:0;padding:12px;border:1px solid #ddd}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:55px}.cards div{min-height:100px;padding:17px;background:#fff9;border:1px solid #ddd8;font-size:12px}@media(max-width:600px){.cards{grid-template-columns:1fr}.inquiry{flex-direction:column}}\n</style></head>\n<body><header class="bar"><strong>STUDIO / ' + escapeCode(title.slice(0, 20).toUpperCase()) + '</strong><span>MENU&nbsp;&nbsp; CONTACT</span></header><main><small>' + escapeCode(theme[2]) + '</small><h1>' + escapeCode(title) + '</h1><p>' + escapeCode(clean) + '. A considered collection, made for you. Explore the work and get in touch to make something personal.</p><form class="inquiry" id="inquiry-form"><input type="email" placeholder="Your email address" required><button class="button">Request a quote ↗</button></form><p id="inquiry-feedback" aria-live="polite"></p><section class="cards"><div>01 &nbsp; OUR STORY</div><div>02 &nbsp; SIGNATURE WORK</div><div>03 &nbsp; GET IN TOUCH</div></section></main><script>document.getElementById("inquiry-form").addEventListener("submit",function(event){event.preventDefault();document.getElementById("inquiry-feedback").textContent="Thanks! The studio will be in touch.";event.currentTarget.reset();});</script></body></html>';
     return { html: html, title: title };
   }
-  function generateConceptSite(prompt, concept) {
+  function generateConceptSite(prompt, concept, store) {
     const clean = prompt.trim();
     const theme = /^#[0-9a-f]{6}$/i.test(concept && concept.theme || "")
       ? concept.theme
@@ -105,7 +147,10 @@
     const cards = sections.map(function (item, index) {
       return '<article><span>0' + (index + 1) + '</span><h2>' + escapeCode(item.title) + '</h2><p>' + escapeCode(item.description) + '</p></article>';
     }).join("");
-    const html = '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeCode(title) + '</title><style>\n*{box-sizing:border-box}body{margin:0;background:#f4eee5;color:#29241f;font:16px Arial,sans-serif}.bar{padding:20px 8%;display:flex;justify-content:space-between;border-bottom:1px solid #ddd5c9;letter-spacing:.08em;font-size:12px}main{max-width:1040px;margin:8vh auto;padding:24px}small,.kicker{color:' + theme + ';letter-spacing:.18em;text-transform:uppercase}h1{font:normal clamp(42px,8vw,82px)/1.02 Georgia,serif;max-width:800px;margin:20px 0}main>p{color:#6b6258;max-width:600px;line-height:1.8}.button{display:inline-block;margin-top:18px;background:' + theme + ';color:white;padding:13px 19px;text-decoration:none}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:60px}.cards article{padding:24px 20px;min-height:190px;background:#fffaf2;border:1px solid #e4dbce}.cards article>span{color:' + theme + ';font-size:12px;letter-spacing:.12em}.cards h2{font:normal 25px Georgia,serif}.cards p{color:#756d63;line-height:1.6;font-size:14px}@media(max-width:650px){.cards{grid-template-columns:1fr}.bar{padding:16px 6%}}\n</style></head>\n<body><header class="bar"><strong>' + escapeCode(title.toUpperCase()) + '</strong><span>INDEPENDENT / JOVAN</span></header><main><small class="kicker">' + escapeCode(tagline) + '</small><h1>' + escapeCode(title) + '</h1><p>' + escapeCode(description) + '</p><a class="button" href="#offerings">Explore the store ↘</a><section class="cards" id="offerings">' + cards + '</section></main></body></html>';
+    const currentUser = J.currentUser();
+    const storeName = store && store.name ? store.name : currentUser && currentUser.businessName ? currentUser.businessName : title;
+    const storeCategory = store && store.category ? store.category : currentUser && currentUser.category ? currentUser.category : "Independent / JOVAN";
+    const html = '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeCode(title) + '</title><style>\n*{box-sizing:border-box}body{margin:0;background:#f4eee5;color:#29241f;font:16px Arial,sans-serif}.bar{padding:20px 8%;display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ddd5c9;letter-spacing:.08em;font-size:12px}.bar strong{overflow-wrap:anywhere}main{max-width:1040px;margin:8vh auto;padding:24px}small,.kicker{color:' + theme + ';letter-spacing:.18em;text-transform:uppercase}h1{font:normal clamp(42px,8vw,82px)/1.02 Georgia,serif;max-width:800px;margin:20px 0}main>p,.vendor-profile>p{color:#6b6258;max-width:700px;line-height:1.8}.button{display:inline-block;margin-top:18px;background:' + theme + ';color:white;padding:13px 19px;text-decoration:none}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}.cards article{padding:24px 20px;min-height:120px;background:#fffaf2;border:1px solid #e4dbce}.cards article>span{color:' + theme + ';font-size:12px;letter-spacing:.12em}.cards h2,.vendor-profile h2{font:normal 25px Georgia,serif}.cards h3{font:normal 20px Georgia,serif}.cards p,.vendor-profile p{color:#756d63;line-height:1.6;font-size:14px}.vendor-profile{margin-top:64px;padding:32px;background:#fffaf2;border:1px solid #e4dbce}.vendor-profile section{margin-top:36px}.vendor-profile section>.cards{margin-top:12px}.payment-note{font-size:12px!important;font-style:italic}@media(max-width:650px){.cards{grid-template-columns:1fr}.bar{padding:16px 6%;flex-wrap:wrap}main{margin:4vh auto;padding:18px}.vendor-profile{padding:22px}}\n</style></head>\n<body><header class="bar"><strong>' + escapeCode(storeName.toUpperCase()) + '</strong><span>' + escapeCode(storeCategory) + '</span></header><main><small class="kicker">' + escapeCode(tagline) + '</small><h1>' + escapeCode(title) + '</h1><p>' + escapeCode(description) + '</p><a class="button" href="#offerings">Explore the collection ↓</a><section class="cards" id="offerings">' + cards + '</section>' + vendorStorefrontDetails(store) + '</main></body></html>';
     const design = { title: title, tagline: tagline, description: description, theme: theme, sections: sections };
     return { html: html, title: title, tagline: tagline, description: description, design: design };
   }
@@ -129,6 +174,50 @@
       document.getElementById("download-site").disabled = false;
     }
     const user = J.currentUser();
+    const vendorContext = document.getElementById("vendor-store-context");
+    function linkedVendorStore() {
+      return user && user.role === "vendor"
+        ? J.getStores().find(function (store) { return store.ownerId === user.id; })
+        : null;
+    }
+    function renderVendorStoreContext() {
+      if (!vendorContext || !user || user.role !== "vendor") return;
+      const store = linkedVendorStore();
+      vendorContext.textContent = "";
+      const heading = document.createElement("h3");
+      const details = document.createElement("p");
+      const payment = document.createElement("p");
+      const editLink = document.createElement("a");
+      editLink.className = "store-link";
+      editLink.href = "dashboard.html?tab=store";
+      if (store) {
+        heading.textContent = "Connected to your vendor store: " + store.name;
+        details.textContent = [store.category, store.description, store.contact ? "Public contact link is included" : ""].filter(Boolean).join(" · ");
+        payment.textContent = store.bankName && store.accountName && store.accountNumber
+          ? "Your bank, account name, and account number stay linked to this store and are shown only during checkout."
+          : "Add bank transfer details in Store builder; they stay private and are shown only during checkout.";
+        editLink.textContent = "Edit store profile and payment details ↗";
+      } else {
+        heading.textContent = "Your AI storefront will use your vendor account";
+        details.textContent = "Publishing creates a storefront owned by this account. Add your business profile and payment details in Store builder.";
+        payment.textContent = "Bank details are never added to the public site; customers see them only during checkout.";
+        editLink.textContent = "Open Store builder ↗";
+      }
+      payment.className = "payment-note";
+      vendorContext.appendChild(heading);
+      vendorContext.appendChild(details);
+      vendorContext.appendChild(payment);
+      vendorContext.appendChild(editLink);
+      vendorContext.classList.remove("hidden");
+    }
+    if (user && user.role === "vendor") {
+      renderVendorStoreContext();
+      if (typeof J.whenStoresReady === "function") {
+        J.whenStoresReady().then(renderVendorStoreContext).catch(function (error) {
+          console.error("Could not load the linked vendor store:", error);
+        });
+      }
+    }
     if (prompt && !user) {
       const loginLink = document.createElement("a");
       loginLink.className = "button button-outline";
@@ -146,7 +235,7 @@
         tagline: savedStore.siteTagline || "Made with intention",
         description: savedStore.siteDescription || savedStore.sitePrompt,
         theme: savedStore.siteTheme || savedStore.theme,
-      });
+      }, savedStore);
       renderGenerated();
     }
     restoreSavedStorefront();
@@ -169,17 +258,11 @@
       prompt.disabled = true;
       generate.textContent = "Designing your storefront…";
       try {
-        let concept = null;
-        let aiUnavailable = false;
-        try { concept = await askRemote("storefront", cleanPrompt, J.currentUser()); }
-        catch (error) {
-          aiUnavailable = true;
-          console.error("Could not reach JOVAN storefront AI:", error);
-          J.toast("The AI design service is unavailable; a local storefront draft was created instead.", true);
-        }
-        generated = generateConceptSite(cleanPrompt, concept);
+        if (typeof J.whenStoresReady === "function") await J.whenStoresReady();
+        const vendorStore = linkedVendorStore();
+        generated = generateConceptSite(cleanPrompt, null, vendorStore);
         renderGenerated();
-        if (!concept && !aiUnavailable) J.toast("AI isn't configured here; your local storefront draft is ready to preview.", true);
+        J.toast("Your prompt-based storefront is ready to preview.");
       } finally {
         generate.disabled = false;
         prompt.disabled = false;
@@ -199,7 +282,8 @@
       }
       publish.disabled = true;
       try {
-        await J.updateOwnedStore({
+        if (typeof J.whenStoresReady === "function") await J.whenStoresReady();
+        const saved = await J.updateOwnedStore({
           sitePrompt: prompt.value.trim(),
           siteConcept: generated.html,
           siteTitle: generated.title,
@@ -208,6 +292,7 @@
           siteDesign: generated.design,
           siteUpdatedAt: new Date().toISOString(),
         }, "AI storefront published to your store.", "store");
+        if (saved) renderVendorStoreContext();
       } catch (error) {
         console.error("Could not publish the AI storefront:", error);
         J.toast("Could not publish your storefront: " + error.message, true);
